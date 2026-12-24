@@ -69,7 +69,8 @@ Every value is stored and returned as text, shaped to the field's type:
 
 | Type | Accepted | Stored as |
 | --- | --- | --- |
-| `text`, `long_text`, `email`, `phone`, `url` | Any text. | The text as sent. |
+| `text`, `long_text`, `email`, `url` | Any text. | The text as sent. |
+| `phone` | A phone number, written any way. | With its country code, like a contact's main [phone](/contacts/create#phone-numbers): `+15551234567`, or `+15551234567 ext. 12` when it has an extension. Text that cannot be read as a phone number is stored as sent. |
 | `number` | Digits, with optional thousands commas. | The plain number (`"1,250"` becomes `1250`). |
 | `currency` | A number, with an optional `$` and commas. | The plain number (`"$1,250"` becomes `1250`). |
 | `date` | `YYYY-MM-DD` or `M/D/YYYY`. | `YYYY-MM-DD`. |

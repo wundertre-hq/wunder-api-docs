@@ -25,7 +25,7 @@ Like [List contacts](/contacts/list), search leaves out contacts in the trash an
   { name: "last_name", type: "string", description: "Case‑insensitive partial match (substring)." },
   { name: "tags", type: "string[]", description: "Contact must contain ALL provided tags." },
   { name: "custom_field_key", type: "string", description: "The key of one of your organization's custom fields. Send together with custom_field_value." },
-  { name: "custom_field_value", type: "string", description: "The value to find in that field. Text, email, phone and URL fields match the whole value without regard to case; other types match the value as it is stored, after the same tidying a write gets (\"$1,250\" finds 1250)." },
+  { name: "custom_field_value", type: "string", description: "The value to find in that field. Text, email and URL fields match the whole value without regard to case. A phone field matches the number as you send it or with its country code, so (555) 123-4567 finds +15551234567. Other types match the value as it is stored, after the same tidying a write gets (\"$1,250\" finds 1250)." },
   { name: "include_prospects", type: "boolean", description: "Send true to include cold prospects (lifecycle = prospect). Default false." },
   { name: "limit", type: "integer", description: "Default 10, min 1, max 50." },
 ]} title="Body" />
