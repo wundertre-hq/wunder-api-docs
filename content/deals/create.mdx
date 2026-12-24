@@ -98,9 +98,9 @@ The response can carry a `meta.warning`: a plain sentence about something worth 
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | `title` is missing; `value` is not an amount the rules above accept; `service_type` is not text or is longer than 200 characters; `pipeline_id` is not a pipeline in your organization; `stage_id` is not a stage of that pipeline; `contact_id` is not a contact in your organization, or that contact is in the trash; `company_id` is not a company in your organization; the organization has no pipelines yet, or the pipeline has no stages; or the body is not valid JSON. `message` says which. |
+| 400 | `invalid_request` | `title` is missing; `value` is not an amount the rules above accept; `service_type` is not text or is longer than 200 characters; `pipeline_id` is not a pipeline in your organization; `stage_id` is not a stage of that pipeline; `contact_id` is not a contact in your organization, or that contact is in the trash; `company_id` is not a company in your organization; one of those IDs is not a UUID; `expected_close_date` is not a real `YYYY-MM-DD` date; the organization has no pipelines yet, or the pipeline has no stages; or the body is not valid JSON. `message` says which. |
 | 403 | `forbidden` | The credential lacks the `crm:write` scope. |
-| 500 | `server_error` | The deal could not be saved. Send IDs as UUIDs and `expected_close_date` as `YYYY-MM-DD`: a malformed one ends here, not in a `400`. |
+| 500 | `server_error` | The deal could not be saved. |
 
 <Callout type="tip" title="Creating a deal that is already closed">
 There is no "create as won" flag. Create the deal, then call <a href="/deals/update">Update deal</a> with <code>{"{ \"status\": \"won\" }"}</code>. That moves it to the pipeline's won stage, stamps <code>won_at</code> and does everything else that winning a deal in the app does. If you already know the won stage's ID you can pass it as <code>stage_id</code> here instead: the deal is created in that stage with <code>won_at</code> set.

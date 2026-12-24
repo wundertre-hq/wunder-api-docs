@@ -11,7 +11,7 @@ Each action is a single API call. Fields shown in the Zap editor map 1:1 to the 
 
 `POST /api-contacts` — see [Create contact](/contacts/create).
 
-Only `first_name` is required. Defaults: `source="api"`, `tags=[]`. Set **Status** in the step (for example `new`): a contact created without one is saved as `active`, which the status filters do not list. Returns `201` with the new record.
+Only `first_name` is required. Defaults: `status="new"`, `source="api"`, `tags=[]`. Returns `201` with the new record.
 
 Create Contact does not check for an existing contact with the same email or phone. Put a **Find Contact** step first to avoid duplicates. Phone numbers are tidied into international format on save; see [Create contact](/contacts/create#phone-numbers).
 
