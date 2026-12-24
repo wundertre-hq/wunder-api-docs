@@ -9,22 +9,27 @@ export const meta = {
   "first_name": "Jane",
   "last_name": "Doe",
   "email": "jane@example.com",
+  "status": "new",
   "tags": ["lead"]
 }`} />
 
 
-Requires the `contacts:write` scope. Returns `201 Created` with the new contact.
+Requires the `crm:write` scope (the legacy `contacts:write` alias also works). Returns `201 Created` with the new contact.
+
+<Callout type="warn" title="Every call creates a contact">
+This endpoint does not look for an existing contact with the same email or phone. To avoid duplicates, call <a href="/contacts/search">Search contacts</a> first and create only when nothing matches.
+</Callout>
 
 ## Request body
 
-Only `first_name` is required. Unspecified fields default to `null`, except `tags` (`[]`), `status` (`"active"`), and `source` (`"api"`). Any unknown fields are ignored.
+Only `first_name` is required. Unspecified fields default to `null`, except `last_name` (`""`), `tags` (`[]`), `status` (see below), and `source` (`"api"`). Any unknown fields are ignored.
 
 <ParamTable rows={[
   { name: "first_name", type: "string", required: true, description: "Given name." },
   { name: "last_name", type: "string", description: "Family name. Stored as empty string if omitted." },
   { name: "email", type: "string", description: "Primary email." },
-  { name: "phone", type: "string", description: "Phone number." },
-  { name: "company", type: "string", description: "Free‑text company name." },
+  { name: "phone", type: "string", description: "Phone number, written any way. Saved with its country code; see Phone numbers below." },
+  { name: "company", type: "string", description: "Free‑text company name. When company_id is not sent, the contact is linked to the company record with that name, and one is created if none exists." },
   { name: "company_id", type: "uuid", description: "Link to an existing company record." },
   { name: "job_title", type: "string", description: "Job title." },
   { name: "industry", type: "string" },
@@ -34,13 +39,41 @@ Only `first_name` is required. Unspecified fields default to `null`, except `tag
   { name: "state", type: "string" },
   { name: "zip", type: "string" },
   { name: "country", type: "string" },
-  { name: "tags", type: "string[]", description: "Tags to apply on creation. Defaults to []." },
-  { name: "status", type: "string", description: "Lifecycle status. Defaults to active." },
-  { name: "stage", type: "string", description: "Pipeline stage label." },
+  { name: "tags", type: "string[] | string", description: "Tags to apply on creation. An array, a single tag, or a comma‑separated string. Trimmed and de‑duplicated without regard to case. Defaults to []." },
+  { name: "status", type: "string", description: "Where the contact stands: new, candidate, contacted, qualified, unqualified, customer, vendor, or lost. Send one of these; see the note below." },
   { name: "source", type: "string", description: "Where the contact came from. Defaults to api." },
-  { name: "notes", type: "string" },
+  { name: "notes", type: "string", description: "Free‑form notes. Payment card, bank account and Social Security numbers are removed before the note is saved." },
   { name: "linkedin_url", type: "string" },
+  { name: "custom_fields", type: "object", description: "Values for your organization's custom fields, keyed by field key. See Custom fields below." },
 ]} title="Body" />
+
+<Callout type="info" title="Always send a status">
+When <code>status</code> is omitted the contact is saved with the status <code>active</code>, which is not one of the values <a href="/contacts/list">List contacts</a> can filter on. Send <code>"status": "new"</code> (or another value from the list) so the contact shows up in status filters.
+</Callout>
+
+### Phone numbers
+
+Send `phone` however it was typed. The number is saved with its country code (`+15551234567`); a number without a country code is read in your organization's default phone country. An extension is saved separately and returned as `phone_extension`.
+
+A value that cannot be read as a phone number never fails the request. The contact is created with `phone: null` and the text you sent is returned in `phone_to_check`, so a person can fix it in the app. `phone_extension` and `phone_to_check` are read only.
+
+### Custom fields
+
+Send values for your organization's custom fields in `custom_fields`, keyed by the field's `key` from [List custom fields](/contacts/custom-fields):
+
+```json
+{
+  "first_name": "Jane",
+  "custom_fields": { "account_number": "A-10442", "service_plan": "Quarterly" }
+}
+```
+
+A flat key, `custom_fields__<key>`, is accepted as well (this is how form‑style tools such as Zapier send them). If both forms carry the same key, the flat one wins.
+
+- A blank or `null` value is skipped.
+- An unknown key, or a value that does not fit the field's type, returns `400` and **nothing is created**.
+- Dropdown and multi‑select values must match one of the field's options (case does not matter); a multi‑select takes a list or a comma‑separated string.
+- Number, currency, date, date‑time and checkbox values are tidied to the field's type (`"$1,250"` is saved as `1250`).
 
 ## Example request
 
@@ -53,13 +86,17 @@ curl -X POST \
     "first_name": "Jane",
     "last_name": "Doe",
     "email": "jane@example.com",
+    "phone": "(555) 123-4567",
     "company": "Acme Inc",
     "job_title": "Head of Growth",
+    "status": "new",
     "tags": ["lead"]
   }'
 ```
 
 ## Response
+
+Returns the new contact (same shape as [List contacts](/contacts/list)):
 
 ```json
 {
@@ -69,10 +106,14 @@ curl -X POST \
     "first_name": "Jane",
     "last_name": "Doe",
     "email": "jane@example.com",
+    "phone": "+15551234567",
+    "phone_extension": null,
+    "phone_to_check": null,
     "company": "Acme Inc",
     "job_title": "Head of Growth",
     "tags": ["lead"],
-    "status": "active",
+    "status": "new",
+    "lifecycle": "crm",
     "source": "api",
     "created_at": "2026-05-17T14:00:00Z",
     "updated_at": "2026-05-17T14:00:00Z"
@@ -80,10 +121,14 @@ curl -X POST \
 }
 ```
 
+When the request carried custom fields, `data.custom_fields` holds the contact's saved values. If the contact was created but a custom field value could not be saved, the response is still `201` and adds a top‑level `warnings` array naming the fields; send those again with [Update contact](/contacts/update) rather than repeating the create.
+
+Creating a contact emits a [`contact.created`](/webhooks/events) webhook event.
+
 ## Errors
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | `first_name` is missing, or the body is not valid JSON. |
-| 403 | `forbidden` | The credential lacks the `contacts:write` scope. |
+| 400 | `invalid_request` | `first_name` is missing; the body is not valid JSON; `tags` is not a string or a list of strings; `custom_fields` is not an object, names a field your organization does not have, or carries a value that does not fit the field. Custom field errors add a `details` array with one message per field. |
+| 403 | `forbidden` | The credential lacks the `crm:write` scope. |
 | 500 | `server_error` | Database write failed. |

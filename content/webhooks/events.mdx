@@ -1,6 +1,6 @@
 export const meta = {
   title: "Event types",
-  description: "Reference for every webhook event WundertreOS can emit.",
+  description: "Reference for every webhook event WundertreOS can emit, when each one fires and what its payload holds.",
 };
 
 Every webhook delivery is an HTTP `POST` to your `target_url` with a JSON body shaped like:
@@ -14,44 +14,214 @@ Every webhook delivery is an HTTP `POST` to your `target_url` with a JSON body s
     "id": "c8b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
     "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
     "event_type": "contact.tag_added",
-    "contact": { /* full ls_contacts row */ },
-    "occurred_at": "2026-05-17T14:30:00.000Z"
+    "contact": { /* the full contact record */ },
+    "occurred_at": "2026-05-17T14:30:00.123456+00:00"
   },
-  "delivered_at": "2026-05-17T14:30:01.000Z"
+  "delivered_at": "2026-05-17T14:30:41.000Z"
 }
 ```
 
-The top-level `id` is the **delivery/event id** (from the `webhook_events` row). `data.id` is the **resource id** — the contact, deal, or activity the event is about. They are different UUIDs.
+<SchemaTable title="Envelope" rows={[
+  { name: "id", type: "uuid", description: "The delivery ID: one per event per subscription. It stays the same across retries of that delivery and is also sent as the X-Wunder-Delivery header." },
+  { name: "event_type", type: "string", description: "One of the event types below." },
+  { name: "org_id", type: "uuid", description: "The organization the event happened in." },
+  { name: "data", type: "object", description: "The event itself. Its fields depend on the event type." },
+  { name: "delivered_at", type: "string (ISO 8601)", description: "When this attempt was sent. It is set again on every retry, so the body of a retry is not byte-identical to the first attempt." },
+]} />
 
-Inside `data`, the resource is nested under a key matching its kind:
+The top‑level `id` is the **delivery ID**. For contact and deal events, `data.id` is the **record ID**: the contact, the deal, or the note the event is about. They are different UUIDs. Support request and social events have no `data.id`; they carry `help_request_id` or `post_id` instead.
 
-| Event type | Nested key | Shape |
-| --- | --- | --- |
-| `contact.*` | `data.contact` | Full `ls_contacts` row (every DB column, not the trimmed REST field set returned by `/api-contacts`) |
-| `deal.*` | `data.deal` | Full deal row |
-| `contact.note_added` | `data.activity` | Full activity row (the note) |
+`data.occurred_at` is when the change was saved, with one exception noted under [`social.connection_attention`](#socialconnection_attention). Contact and deal events write it with microseconds and a numeric offset (`2026-05-17T14:30:00.123456+00:00`); social events write it with milliseconds and `Z`. Parse it as an ISO 8601 timestamp instead of comparing text.
 
-<Callout type="info" title="Companion contact.updated deliveries">
-For `contact.tag_added` and `contact.enriched`, the system also enqueues a separate `contact.updated` delivery for the same contact. Your endpoint will receive both — dedupe on `X-Wunder-Delivery` if you only want to process one.
-</Callout>
-
-WundertreOS emits exactly these event types:
+WundertreOS emits exactly these 12 event types.
 
 ## Contact events
 
 <SchemaTable title="Event types" rows={[
-  { name: "contact.created", type: "event", description: "Fires when a new contact is created — manually, via import, or via API." },
-  { name: "contact.updated", type: "event", description: "Fires when any field on a contact changes." },
-  { name: "contact.tag_added", type: "event", description: "Fires when one or more tags are added to a contact." },
-  { name: "contact.enriched", type: "event", description: "Fires when WundertreOS's enrichment service adds new data (company, LinkedIn, technographics) to a contact." },
-  { name: "contact.note_added", type: "event", description: "Fires when a note activity is added to a contact's timeline." },
+  { name: "contact.created", type: "event", description: "A new contact is created: in the app, by import, by a form or through the API." },
+  { name: "contact.updated", type: "event", description: "A contact record is saved with any change. This includes changes WundertreOS makes itself, such as a new lead score, so expect more deliveries than edits a person made. Two things do not fire it: moving a contact to the trash or restoring it, and a change to custom field values alone." },
+  { name: "contact.tag_added", type: "event", description: "The contact's tag list changes. It fires when tags are added and also when tags are removed or replaced, so compare data.contact.tags with what you hold. It does not fire for tags a contact is created with: that is contact.created." },
+  { name: "contact.enriched", type: "event", description: "The enrichment service finishes adding data (company, LinkedIn, technographics) to a contact." },
+  { name: "contact.note_added", type: "event", description: "A note is added to a contact's timeline. Notes written by people fire it, and so do notes WundertreOS writes itself, such as the note recorded when a contact is assigned to someone." },
 ]} />
+
+`contact.created`, `contact.updated`, `contact.tag_added` and `contact.enriched` carry the contact under `data.contact`. This is the full contact record, with more fields than the trimmed set the REST endpoints return. Treat fields that are not documented under [Get contact](/contacts/get) as subject to change.
+
+`contact.note_added` carries the note under `data.activity`, and `data.id` is the note's ID. There is no `data.contact`: read the contact's ID from `data.activity.contact_id`.
+
+```json
+{
+  "id": "ev7a2b3c-4d5e-6f7a-8b9c-0d1e2f3a4b5c",
+  "event_type": "contact.note_added",
+  "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+  "data": {
+    "id": "ac1f3a0b-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
+    "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+    "event_type": "contact.note_added",
+    "activity": {
+      "id": "ac1f3a0b-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
+      "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+      "contact_id": "c8b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
+      "activity_type": "note",
+      "description": "Followed up by phone; sending the proposal Friday.",
+      "metadata": {},
+      "performed_by": "u1b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
+      "created_at": "2026-05-17T13:45:00Z"
+    },
+    "occurred_at": "2026-05-17T13:45:00.123456+00:00"
+  },
+  "delivered_at": "2026-05-17T13:45:38.000Z"
+}
+```
+
+<Callout type="info" title="Companion contact.updated deliveries">
+For every <code>contact.tag_added</code> and <code>contact.enriched</code>, WundertreOS also sends a <code>contact.updated</code> for the same change. A subscription that listens to both receives two deliveries, and each has its own <code>id</code> and <code>X-Wunder-Delivery</code>, so that header does not pair them up. To handle the change once, either subscribe to only one of the two event types, or match the pair on <code>data.id</code> plus <code>data.occurred_at</code>, which are identical in both.
+</Callout>
+
+One save produces one specific event. When a save both changes tags and completes enrichment, it is sent as `contact.enriched` (with its `contact.updated` companion), not as `contact.tag_added`.
 
 ## Deal events
 
 <SchemaTable title="Event types" rows={[
-  { name: "deal.created", type: "event", description: "Fires when a new deal is created." },
-  { name: "deal.updated", type: "event", description: "Fires on any deal field change, including stage transitions and won/lost." },
+  { name: "deal.created", type: "event", description: "A new deal is created: in the app, through the API, or by an automation." },
+  { name: "deal.updated", type: "event", description: "A deal is saved with any change, including a stage move and being marked won or lost." },
+]} />
+
+Both carry the full deal record under `data.deal`, and `data.id` is the deal's ID. Deals that a connected field service system writes during its background sync do not emit deal events by default.
+
+## Support request events
+
+These follow the support requests people in your organization send to the Wundertre team from inside the app.
+
+<SchemaTable title="Event types" rows={[
+  { name: "help_request.created", type: "event", description: "Someone in your organization submits a support request." },
+  { name: "help_request.status_changed", type: "event", description: "A support request moves to a new status. It is not sent when a resolved request is closed, or when the same save also changes who the request is assigned to: that save sends help_request.assigned instead." },
+  { name: "help_request.assigned", type: "event", description: "A support request is assigned to someone on the Wundertre team." },
+]} />
+
+The fields sit directly in `data`. The request's description, attachments and the submitter's email address are never included.
+
+```json
+{
+  "id": "ev9a2b3c-4d5e-6f7a-8b9c-0d1e2f3a4b5c",
+  "event_type": "help_request.status_changed",
+  "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+  "data": {
+    "event_type": "help_request.status_changed",
+    "help_request_id": "h1e2f3a4-1111-2222-3333-444455556666",
+    "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+    "org": { "id": "a1b2c3d4-1111-2222-3333-444455556666", "name": "Acme Pest Control" },
+    "title": "Calendar is not showing Friday's bookings",
+    "page": "/calendar",
+    "status": "in_progress",
+    "previous_status": "open",
+    "assignee_name": "Sam",
+    "submitter_name": "Jane Doe",
+    "source": "form",
+    "created_at": "2026-11-02T15:04:00+00:00",
+    "updated_at": "2026-11-02T16:20:00+00:00",
+    "occurred_at": "2026-11-02T16:20:00.123456+00:00",
+    "staff_url": "https://os.wundertre.com/staff/help-requests?request=h1e2f3a4-1111-2222-3333-444455556666"
+  },
+  "delivered_at": "2026-11-02T16:20:35.000Z"
+}
+```
+
+<SchemaTable title="data" rows={[
+  { name: "help_request_id", type: "uuid", description: "The support request." },
+  { name: "org", type: "object", description: "The organization's id and name." },
+  { name: "title", type: "string", description: "The request's title." },
+  { name: "page", type: "string", nullable: true, description: "The page of the app the request was sent from." },
+  { name: "status", type: "string", description: "The request's status now: open, in_progress, resolved or closed." },
+  { name: "previous_status", type: "string", nullable: true, description: "The status before this event. Set on help_request.status_changed and help_request.assigned; on assigned it can be the same as status." },
+  { name: "assignee_name", type: "string", nullable: true, description: "Who on the Wundertre team has the request." },
+  { name: "submitter_name", type: "string", nullable: true, description: "Who sent the request." },
+  { name: "source", type: "string", description: "form when the request was sent from the Help page, wunder when it was filed through the Wunder chat." },
+  { name: "created_at", type: "string (ISO 8601)" },
+  { name: "updated_at", type: "string (ISO 8601)" },
+  { name: "occurred_at", type: "string (ISO 8601)" },
+  { name: "staff_url", type: "string (URL)", description: "A link to the request in the Wundertre team's own workspace. It opens only for Wundertre staff." },
+]} />
+
+## Social events
+
+<SchemaTable title="Event types" rows={[
+  { name: "social.publish_failed", type: "event", description: "A social post did not publish on one or more of its platforms." },
+  { name: "social.connection_attention", type: "event", description: "A connected social account needs to be reconnected, or its connection is about to expire." },
+]} />
+
+### `social.publish_failed`
+
+The fields sit directly in `data`. This is the `data` object:
+
+```json
+{
+  "event_type": "social.publish_failed",
+  "post_id": "5a1b2c3d-1111-2222-3333-444455556666",
+  "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+  "status": "partial",
+  "platforms": ["facebook", "instagram"],
+  "failed_on": ["instagram"],
+  "published_to": ["facebook"],
+  "reason": "Instagram needs to be reconnected.",
+  "label": "\"Spring special: 10% off your first visit\"",
+  "author_id": "u1b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
+  "schedule_date": "2026-12-01T15:00:00.000Z",
+  "location_group_id": null,
+  "occurred_at": "2026-12-01T15:02:11.000Z",
+  "app_url": "https://os.wundertre.com/…"
+}
+```
+
+<SchemaTable title="data" rows={[
+  { name: "post_id", type: "uuid", description: "The post." },
+  { name: "status", type: "string", description: "failed when the post reached no platform, partial when it reached some." },
+  { name: "platforms", type: "string[]", description: "Every platform the post was meant for." },
+  { name: "failed_on", type: "string[]", description: "The platforms it did not reach." },
+  { name: "published_to", type: "string[]", description: "The platforms it did reach." },
+  { name: "reason", type: "string", nullable: true, description: "Why it failed, in plain words." },
+  { name: "label", type: "string", description: "A short label for the post: the start of its text (up to 80 characters) inside double quotes, or \"A post with no caption\" with a count of its media when it has no text. It is plain text: escape it before you place it in a chat message or a page." },
+  { name: "author_id", type: "uuid", nullable: true, description: "The user who wrote the post." },
+  { name: "schedule_date", type: "string (ISO 8601)", nullable: true, description: "When the post was due to go out." },
+  { name: "location_group_id", type: "uuid", nullable: true, description: "The location group the post belongs to, when your organization uses them." },
+  { name: "occurred_at", type: "string (ISO 8601)" },
+  { name: "app_url", type: "string (URL)", description: "A link to your posts in the app." },
+]} />
+
+The post's full text and the social platform's raw response are not included.
+
+### `social.connection_attention`
+
+This is the `data` object:
+
+```json
+{
+  "event_type": "social.connection_attention",
+  "org_id": "a1b2c3d4-1111-2222-3333-444455556666",
+  "org_name": "Acme Pest Control",
+  "location_group_id": "9d8c7b6a-1111-2222-3333-444455556666",
+  "grouping_name": "Downtown",
+  "platform": "instagram",
+  "profile_name": "acmepest",
+  "state": "needs_reconnect",
+  "occurred_at": "2026-12-01T15:02:11.000Z",
+  "reason": "Instagram signed this account out.",
+  "scheduled_posts": 3,
+  "reconnect_url": "https://os.wundertre.com/…"
+}
+```
+
+<SchemaTable title="data" rows={[
+  { name: "org_name", type: "string", nullable: true },
+  { name: "location_group_id", type: "uuid", nullable: true, description: "The location group the account belongs to, when your organization uses them." },
+  { name: "grouping_name", type: "string", nullable: true, description: "That group's name." },
+  { name: "platform", type: "string", description: "The social platform, such as facebook or instagram." },
+  { name: "profile_name", type: "string", nullable: true, description: "The connected account's name." },
+  { name: "state", type: "string", description: "needs_reconnect when the account has stopped working, expiring when its connection will lapse soon." },
+  { name: "reason", type: "string", nullable: true, description: "Why, in plain words." },
+  { name: "scheduled_posts", type: "integer", description: "How many posts scheduled for the next 14 days include this platform in the same location group. 0 when location_group_id is null or the count could not be made." },
+  { name: "occurred_at", type: "string (ISO 8601)", description: "For state expiring, the date the connection lapses, which is normally in the future. Otherwise, when the account was disconnected or the problem was found." },
+  { name: "reconnect_url", type: "string (URL)", description: "A link to the page in the app where the account is reconnected." },
 ]} />
 
 ## Example payload: `contact.tag_added`
@@ -72,13 +242,13 @@ WundertreOS emits exactly these event types:
       "last_name": "Doe",
       "email": "jane@example.com",
       "tags": ["lead", "vip"],
-      "status": "active",
-      "created_at": "2026-05-10T09:12:00Z",
-      "updated_at": "2026-05-17T14:30:00Z"
+      "status": "new",
+      "created_at": "2026-05-10T09:12:00+00:00",
+      "updated_at": "2026-05-17T14:30:00+00:00"
     },
-    "occurred_at": "2026-05-17T14:30:00.000Z"
+    "occurred_at": "2026-05-17T14:30:00.123456+00:00"
   },
-  "delivered_at": "2026-05-17T14:30:01.000Z"
+  "delivered_at": "2026-05-17T14:30:41.000Z"
 }
 ```
 
@@ -89,7 +259,7 @@ Every delivery includes:
 | Header | Value |
 | --- | --- |
 | `Content-Type` | `application/json` |
-| `X-Wunder-Signature` | `sha256=<hex hmac>` — see [Verify signatures](/webhooks/signature) |
-| `X-Hook-Signature` | Same HMAC value, included for Zapier REST Hooks compatibility |
-| `X-Wunder-Event` | The `event_type` of this delivery |
-| `X-Wunder-Delivery` | The unique event `id` (use it to dedupe retries) |
+| `X-Wunder-Signature` | `sha256=<hex hmac>`. See [Verify signatures](/webhooks/signature). |
+| `X-Hook-Signature` | The same value, included for Zapier REST Hooks compatibility. |
+| `X-Wunder-Event` | The `event_type` of this delivery. |
+| `X-Wunder-Delivery` | The delivery `id`. It is the same on every retry of this delivery, so use it to ignore repeats. |

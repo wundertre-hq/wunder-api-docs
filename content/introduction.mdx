@@ -28,15 +28,16 @@ If you just want point‑and‑click automation, jump straight to the [Zapier In
 ## Conventions
 
 - All requests and responses are JSON (`Content-Type: application/json`).
-- Timestamps are ISO 8601 in UTC (e.g. `2026-05-17T14:23:00Z`).
+- Timestamps are ISO 8601 in UTC (e.g. `2026-05-17T14:23:00Z`). Parse them as timestamps: the number of fractional‑second digits varies.
 - IDs are UUIDs.
 - Every resource is scoped to an **organization** (`org_id`). A credential is bound to exactly one org.
-- List endpoints support cursor‑style pagination via `limit` and `offset`.
+- List endpoints page with `limit` and `offset`. There are no cursors and no total count. See [Pagination](/rate-limits#pagination).
 - Successful list responses wrap results in `{ "data": [...] }`. Single‑object responses use `{ "data": { ... } }`.
-- Errors return `{ "error": "invalid_request", "message": "..." }` with an appropriate HTTP status.
+- Errors return `{ "error": "<code>", "message": "..." }` with an appropriate HTTP status. `error` is a stable code such as `invalid_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `rate_limit_exceeded` or `server_error`. `message` is written for people and is left out of some `404` and `405` responses, so branch on the status and `error`, not on the wording.
+- Unknown fields in a request body are ignored, not rejected.
 
 <Callout type="tip" title="Get an API key in 60 seconds">
-Sign in to your WundertreOS workspace → **Settings → Integrations & API → API Keys** to generate a key.
+Sign in to your WundertreOS workspace as an owner or admin → **Settings → Integrations & API → API Keys** to generate a key.
 Then head over to [Authentication](/authentication) for example requests.
 </Callout>
 

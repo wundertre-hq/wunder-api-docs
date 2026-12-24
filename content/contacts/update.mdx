@@ -7,11 +7,11 @@ export const meta = {
 
 <TryIt method="PATCH" path="/api-contacts/:id" body={`{
   "tags": ["lead", "qualified"],
-  "stage": "qualified"
+  "status": "qualified"
 }`} />
 
 
-Requires the `contacts:write` scope. Only fields you include are updated; everything else is left untouched. Unknown fields are silently dropped.
+Requires the `crm:write` scope (the legacy `contacts:write` alias also works). Only fields you include are updated; everything else is left untouched. Unknown fields are silently dropped.
 
 ## Path parameters
 
@@ -21,9 +21,18 @@ Requires the `contacts:write` scope. Only fields you include are updated; everyt
 
 ## Updatable fields
 
-`first_name`, `last_name`, `email`, `phone`, `company`, `company_id`, `job_title`, `industry`, `address_line1`, `address_line2`, `city`, `state`, `zip`, `country`, `tags`, `status`, `stage`, `source`, `notes`, `linkedin_url`, `score`.
+`first_name`, `last_name`, `email`, `phone`, `company`, `company_id`, `job_title`, `industry`, `address_line1`, `address_line2`, `city`, `state`, `zip`, `country`, `tags`, `status`, `source`, `notes`, `linkedin_url`, `score`, and `custom_fields`.
 
-System fields (`id`, `org_id`, `created_at`, `updated_at`, `created_by`, `enriched_at`, `enrichment_status`) cannot be set via this endpoint.
+System fields (`id`, `org_id`, `lifecycle`, `phone_extension`, `phone_to_check`, `created_at`, `updated_at`, `created_by`, `enriched_at`, `enrichment_status`) cannot be set via this endpoint.
+
+A few fields behave in their own way:
+
+- **`status`** takes `new`, `candidate`, `contacted`, `qualified`, `unqualified`, `customer`, `vendor`, or `lost`.
+- **`tags`** replaces the contact's whole tag list. To add tags and keep the ones already there, use [Add tags](/contacts/tags). An array, a single tag, or a comma‑separated string is accepted.
+- **`phone`** is saved with its country code, exactly as on [Create contact](/contacts/create#phone-numbers). Sending `"phone": null` clears the number, its extension, and `phone_to_check`.
+- **Address fields** (`address_line1`, `address_line2`, `city`, `state`, `zip`, `country`) are skipped when sent blank or `null`, so an automation that maps no address never wipes the one on file. An address field cannot be cleared through the API.
+- **`notes`** has payment card, bank account and Social Security numbers removed before it is saved.
+- **`custom_fields`** follows the same rules as on [Create contact](/contacts/create#custom-fields): keyed by field key (or sent as flat `custom_fields__<key>` keys), blank values skipped, and an unknown key or a value that does not fit returns `400` before anything is changed.
 
 ## Example request
 
@@ -34,23 +43,31 @@ curl -X PATCH \
   -H 'Content-Type: application/json' \
   -d '{
     "tags": ["lead", "qualified"],
-    "stage": "qualified",
-    "score": 82
+    "status": "qualified",
+    "score": 82,
+    "custom_fields": { "service_plan": "Quarterly" }
   }'
 ```
 
 ## Response
 
-Returns the updated contact (same shape as [Get contact](/contacts/get)):
+Returns the updated contact (same shape as [List contacts](/contacts/list)). When the request carried custom fields, `data.custom_fields` holds the contact's saved values.
 
 ```json
-{ "data": { "id": "c8b1f3a0-…", "tags": ["lead", "qualified"], "stage": "qualified", "score": 82, "updated_at": "2026-05-17T14:05:00Z" } }
+{ "data": { "id": "c8b1f3a0-…", "tags": ["lead", "qualified"], "status": "qualified", "score": 82, "updated_at": "2026-05-17T14:05:00Z", "custom_fields": { "service_plan": "Quarterly" } } }
 ```
+
+Updating a contact emits a [`contact.updated`](/webhooks/events) webhook event. A change to the tag list emits `contact.tag_added` as well.
+
+A request that changes only `custom_fields` is the exception: it sends no webhook event and does not move the contact's `updated_at`, so polling with `updated_since` will not return it. When a downstream system needs to hear about the change, include one ordinary field in the same request, for example the contact's current `first_name`.
+
+Setting `company` on a contact that has no `company_id` links it to the company record with that name, creating the record if there is none. A contact that is already linked keeps its `company_id` when only `company` changes; send both to move it to another company.
 
 ## Errors
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | The body has no updatable fields, or is not valid JSON. |
-| 403 | `forbidden` | The credential lacks the `contacts:write` scope. |
-| 404 | `not_found` | No contact with that ID in the caller's organization. |
+| 400 | `invalid_request` | The body has no updatable fields (a body holding only blank address fields counts as none), or is not valid JSON; `tags` is not a string or a list of strings; `custom_fields` names a field your organization does not have or carries a value that does not fit the field. Custom field errors add a `details` array with one message per field. |
+| 403 | `forbidden` | The credential lacks the `crm:write` scope. |
+| 404 | `not_found` | No contact with that ID in the caller's organization, or the contact is in the trash. |
+| 500 | `server_error` | Database write failed. If the message names custom fields, the other fields in the request were saved; send the same request again to finish. |

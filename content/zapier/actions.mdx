@@ -3,7 +3,7 @@ export const meta = {
   description: "Every WundertreOS action and the underlying API endpoint that powers it.",
 };
 
-Each action is a single API call. Fields shown in the Zap editor map 1:1 to the request body documented in the API reference.
+Each action is a single API call. Fields shown in the Zap editor map 1:1 to the request body documented in the API reference. The API reference is the fuller list: a field added to the API recently may not be in the Zap editor yet.
 
 ## Contact actions
 
@@ -11,27 +11,33 @@ Each action is a single API call. Fields shown in the Zap editor map 1:1 to the 
 
 `POST /api-contacts` — see [Create contact](/contacts/create).
 
-Only `first_name` is required. Defaults: `status="active"`, `source="api"`, `tags=[]`. Returns `201` with the new record.
+Only `first_name` is required. Defaults: `source="api"`, `tags=[]`. Set **Status** in the step (for example `new`): a contact created without one is saved as `active`, which the status filters do not list. Returns `201` with the new record.
+
+Create Contact does not check for an existing contact with the same email or phone. Put a **Find Contact** step first to avoid duplicates. Phone numbers are tidied into international format on save; see [Create contact](/contacts/create#phone-numbers).
 
 ### Update Contact
 
 `PATCH /api-contacts/:id` — see [Update contact](/contacts/update).
 
-Only fields you populate in the Zap are sent in the body. Updatable: `first_name`, `last_name`, `email`, `phone`, `company`, `company_id`, `job_title`, `industry`, `address_line1`, `address_line2`, `city`, `state`, `zip`, `country`, `tags`, `status`, `stage`, `source`, `notes`, `linkedin_url`, `score`.
+Only fields you populate in the Zap are sent in the body. Updatable: `first_name`, `last_name`, `email`, `phone`, `company`, `company_id`, `job_title`, `industry`, `address_line1`, `address_line2`, `city`, `state`, `zip`, `country`, `tags`, `status`, `source`, `notes`, `linkedin_url`, `score`.
+
+`tags` replaces the contact's whole tag list. To add a tag and keep the others, use **Add Tag to Contact**.
 
 ### Delete Contact
 
 `DELETE /api-contacts/:id` — see [Delete contact](/contacts/delete).
 
+The contact is moved to the trash, where it can be restored in the app for 30 days.
+
 ### Find Contact
 
 `POST /api-contacts-search` — see [Search contacts](/contacts/search).
 
-Search by `email`, `phone`, `first_name`, `last_name`, or `tags` (contact must contain ALL tags). Returns up to `limit` matches (default 10, max 50). Use Zapier's **"Create WundertreOS contact if it doesn't exist yet"** toggle to chain straight into a Create Contact step.
+Search by `email`, `phone`, `first_name`, `last_name`, or `tags` (contact must contain ALL tags). A phone number of 10 digits or more matches however it is formatted. Returns up to `limit` matches (default 10, max 50). Use Zapier's **"Create WundertreOS contact if it doesn't exist yet"** toggle to chain straight into a Create Contact step.
 
 ### Add Tag to Contact
 
-`POST /api-contacts/:id/tags`
+`POST /api-contacts/:id/tags` — see [Add tags](/contacts/tags).
 
 Adds/merges tag(s) onto a contact. Idempotent and case‑insensitive — re‑running the Zap won't duplicate tags. Accepts a single tag string or a list of tags, and does **not** replace the contact's existing tag list.
 
@@ -55,9 +61,9 @@ Only fields you populate in the Zap are sent in the body. Updatable: `title`, `v
 
 `PATCH /api-deals/:id` with `{ "status": "won" }` or `{ "status": "lost", "lost_reason": "…" }` — see [Update deal](/deals/update).
 
-Moves the deal to the pipeline's won / lost stage and stamps `won_at` / `lost_at`, exactly as dragging the card in the app does — workflow triggers, purchase conversions, and `deal.updated` webhooks all fire. Typical use: a "Sold" event in your order system marks the matching WundertreOS deal won.
+Moves the deal to the pipeline's won / lost stage and stamps `won_at` / `lost_at`, exactly as dragging the card in the app does: workflow triggers, purchase conversions, and `deal.updated` webhooks all fire. Running it again on a deal that is already won changes nothing, so a Zap that runs twice is safe. Typical use: a "Sold" event in your order system marks the matching WundertreOS deal won.
 
 
 <Callout type="tip" title="Idempotent Find + Create">
-Use **Find Contact** with the "Create if not found" toggle when ingesting leads from any other Zapier app. WundertreOS will return the existing contact when there's a match (by email or tags) and create a new one otherwise — no duplicates.
+Use **Find Contact** with the "Create if not found" toggle when ingesting leads from any other Zapier app. WundertreOS returns the existing contact when there is a match (by email, phone or tags) and creates a new one otherwise, so no duplicates are made.
 </Callout>

@@ -17,12 +17,12 @@ export const meta = {
 ## Query parameters
 
 <ParamTable rows={[
-  { name: "type", type: "string", description: "Filter by activity_type (e.g. note, email, call, meeting, tag_added, enrichment)." },
+  { name: "type", type: "string", description: "Exact match on activity_type (e.g. note, email, sms, call, form_submission, booking, deal_stage_change)." },
   { name: "created_since", type: "string (ISO 8601)", description: "Return only activities created at or after this timestamp." },
   { name: "limit", type: "integer", description: "Default 50, max 200." },
 ]} title="Query" />
 
-Results are sorted by `created_at` descending.
+Results are sorted by `created_at` descending. This endpoint has no `offset`: it returns the newest activities up to `limit`. To read further back, or to page, use [List activities](/activities/list) with `contact_id`, which supports `offset`.
 
 ## Example request
 
@@ -55,9 +55,18 @@ curl -X GET \
   { name: "data[].id", type: "uuid" },
   { name: "data[].org_id", type: "uuid" },
   { name: "data[].contact_id", type: "uuid" },
-  { name: "data[].activity_type", type: "string", description: "Type of activity (note, email, call, meeting, etc.)." },
+  { name: "data[].activity_type", type: "string", description: "Type of activity (note, email, sms, call, form_submission, booking, deal_stage_change, voice_agent_call, and others)." },
   { name: "data[].description", type: "string", nullable: true, description: "Human‑readable body or summary." },
   { name: "data[].metadata", type: "object", description: "Type‑specific structured data." },
   { name: "data[].performed_by", type: "uuid", nullable: true, description: "User who performed the activity." },
   { name: "data[].created_at", type: "string (ISO 8601)" },
 ]} />
+
+## What is left out
+
+Two kinds of timeline entry are held back, the same way for every credential:
+
+- **Private mailbox email.** Email synced from a team member's connected mailbox is returned only when it belongs to a conversation started in WundertreOS. Other synced mail is that person's own and is not returned. It is removed after `limit` is applied, so a response can hold fewer rows than `limit` while older activities still exist.
+- **AI agent call summaries.** For `voice_agent_call` activities, `description` is `null` unless the person behind the credential has access to AI Agents in the app.
+
+A contact ID that does not exist in your organization returns `200` with an empty `data` array, not `404`.

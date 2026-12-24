@@ -8,7 +8,7 @@ export const meta = {
 <TryIt method="GET" path="/api-pipelines" />
 
 
-Requires the `crm:read` scope. Returns every pipeline in the caller's organization, each with its stages in board order. Use it to find the `pipeline_id` / `stage_id` values that [Create deal](/deals/create) and [Update deal](/deals/update) accept, and to tell which stage means **won** or **lost**.
+Requires the `crm:read` scope (the legacy `contacts:read` alias also works). Returns every pipeline in the caller's organization, each with its stages in board order. Use it to find the `pipeline_id` / `stage_id` values that [Create deal](/deals/create) and [Update deal](/deals/update) accept, and to tell which stage means **won** or **lost**.
 
 ## Example request
 

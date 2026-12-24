@@ -16,12 +16,21 @@ Requires the `webhooks:write` scope ([write implies read](/reference/scopes), so
 ## Request body
 
 <ParamTable rows={[
-  { name: "target_url", type: "string (URL)", required: true, description: "URL that will receive POST deliveries. Must be a valid absolute URL." },
-  { name: "event_types", type: "string[]", required: true, description: "Non‑empty array of event types to subscribe to. See Event types." },
-  { name: "description", type: "string", description: "Optional human‑readable label shown in the dashboard." },
+  { name: "target_url", type: "string (URL)", required: true, description: "The address that receives the POST deliveries. It must be a public web address: http or https on the standard port, with no username or password in it, and not an internal or private network address. Use https." },
+  { name: "event_types", type: "string[]", required: true, description: "Non‑empty array of event types to subscribe to. Send an array even for one event." },
+  { name: "description", type: "string", description: "Optional label shown next to the subscription in the app." },
 ]} title="Body" />
 
-Valid `event_types` values: `contact.created`, `contact.updated`, `contact.tag_added`, `contact.enriched`, `contact.note_added`, `deal.created`, `deal.updated`.
+Valid `event_types` values, described under [Event types](/webhooks/events):
+
+| Group | Event types |
+| --- | --- |
+| Contacts | `contact.created`, `contact.updated`, `contact.tag_added`, `contact.enriched`, `contact.note_added` |
+| Deals | `deal.created`, `deal.updated` |
+| Support requests | `help_request.created`, `help_request.status_changed`, `help_request.assigned` |
+| Social | `social.publish_failed`, `social.connection_attention` |
+
+A subscription cannot be edited or paused through the API. To change its address or events, delete it and create a new one, or manage it in the app under **Settings → Integrations & API → Webhooks**, where a subscription can also be paused.
 
 ## Example request
 
@@ -63,5 +72,10 @@ The <code>secret</code> is only returned on creation. WundertreOS does not expos
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | `target_url` missing or not a URL; `event_types` empty; an event type is not in the supported set. |
+| 400 | `invalid_request` | The body is not valid JSON; `target_url` is missing or is not a public web address; `event_types` is missing or empty; or an event type is not in the supported set (`message` lists the valid ones). |
 | 403 | `forbidden` | Credential lacks `webhooks:read` or `webhooks:write`. |
+| 500 | `server_error` | The subscription could not be saved. |
+
+## Who a subscription belongs to
+
+A subscription created through the API is tied to the person behind the credential that created it. If that person leaves the organization, the subscription is switched off and its deliveries stop. Create integration subscriptions with a credential that belongs to someone who is staying, or recreate them when that person leaves.

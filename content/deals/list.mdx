@@ -10,6 +10,8 @@ export const meta = {
 
 Requires the `crm:read` scope (the legacy `contacts:read` alias also works). Returns deals across all contacts in the caller's organization. Designed to support Zapier polling triggers for "New deal" and "Updated deal".
 
+Results are always sorted by `created_at`, also when you filter with `updated_since`. When you poll for updates, read every page instead of stopping at the first one: a deal that was created long ago and edited today sits at the end of a `desc` list.
+
 ## Query parameters
 
 <ParamTable rows={[
@@ -18,7 +20,7 @@ Requires the `crm:read` scope (the legacy `contacts:read` alias also works). Ret
   { name: "contact_id", type: "uuid", description: "Only deals linked to this contact." },
   { name: "limit", type: "integer", description: "Default 100, max 200." },
   { name: "offset", type: "integer", description: "Default 0." },
-  { name: "order", type: "string", description: "asc or desc on created_at. Default desc (newest first)." },
+  { name: "order", type: "string", description: "asc or desc on created_at. Default desc (newest first). Any value other than asc means desc." },
 ]} title="Query" />
 
 ## Example request
@@ -42,6 +44,7 @@ curl -X GET \
       "pipeline_id": "p1a2b3c4-1111-2222-3333-444455556666",
       "stage_id": "s1a2b3c4-1111-2222-3333-444455556666",
       "title": "Acme — Annual plan",
+      "service_type": "Quarterly pest control",
       "value": 12000,
       "currency": "USD",
       "expected_close_date": "2026-06-30",
@@ -66,15 +69,25 @@ curl -X GET \
   { name: "data[].pipeline_id", type: "uuid", description: "Pipeline this deal lives in." },
   { name: "data[].stage_id", type: "uuid", description: "Current stage within the pipeline." },
   { name: "data[].title", type: "string" },
-  { name: "data[].value", type: "number", nullable: true, description: "Monetary value of the deal." },
-  { name: "data[].currency", type: "string", nullable: true, description: "ISO 4217 code (e.g. USD)." },
+  { name: "data[].service_type", type: "string", nullable: true, description: "The service the deal is for, as typed by a person or filled in by a connected field service system. Up to 200 characters." },
+  { name: "data[].value", type: "number", description: "Monetary value of the deal. 0 when unset." },
+  { name: "data[].currency", type: "string", description: "ISO 4217 code (e.g. USD)." },
   { name: "data[].expected_close_date", type: "string (ISO 8601 date)", nullable: true },
   { name: "data[].assigned_to", type: "uuid", nullable: true, description: "Owner user ID." },
   { name: "data[].notes", type: "string", nullable: true },
-  { name: "data[].won_at", type: "string (ISO 8601)", nullable: true },
-  { name: "data[].lost_at", type: "string (ISO 8601)", nullable: true },
+  { name: "data[].won_at", type: "string (ISO 8601)", nullable: true, description: "When the deal last entered a won stage. See Get deal for how to tell whether a deal is won now." },
+  { name: "data[].lost_at", type: "string (ISO 8601)", nullable: true, description: "When the deal last entered a lost stage." },
   { name: "data[].lost_reason", type: "string", nullable: true },
   { name: "data[].created_at", type: "string (ISO 8601)" },
   { name: "data[].updated_at", type: "string (ISO 8601)" },
   { name: "data[].created_by", type: "uuid", nullable: true },
 ]} />
+
+There is no `meta` object and no total count. To page, raise `offset` by `limit` until a response returns fewer rows than `limit`.
+
+## Errors
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | The credential lacks the `crm:read` scope. |
+| 500 | `server_error` | The deals could not be read. A date or ID filter that is not a valid timestamp or UUID also ends here. |

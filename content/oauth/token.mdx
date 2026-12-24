@@ -24,6 +24,11 @@ Used in two situations:
 
 Accepts either `application/x-www-form-urlencoded` or `application/json`.
 
+## Client authentication
+
+- **Confidential clients** (clients with a secret) send `client_id` and `client_secret` in the body, or in an HTTP Basic `Authorization` header (`client_secret_basic`).
+- **Public clients** (registered with `token_endpoint_auth_method: "none"`) send only `client_id`. They have no secret, and prove themselves with the PKCE `code_verifier` instead.
+
 ## Exchange authorization code
 
 <ParamTable rows={[
@@ -31,8 +36,8 @@ Accepts either `application/x-www-form-urlencoded` or `application/json`.
   { name: "code", type: "string", required: true, description: "The code received on the redirect." },
   { name: "redirect_uri", type: "string", required: true, description: "Must match the redirect_uri used in /oauth-authorize." },
   { name: "client_id", type: "string", required: true, description: "Your OAuth client ID." },
-  { name: "client_secret", type: "string", required: true, description: "Your OAuth client secret." },
-  { name: "code_verifier", type: "string", description: "Required if a PKCE `code_challenge` was sent on /oauth-authorize. Verified using SHA‑256 (S256)." },
+  { name: "client_secret", type: "string", description: "Your OAuth client secret. Required for confidential clients; public clients leave it out." },
+  { name: "code_verifier", type: "string", description: "Required if a PKCE `code_challenge` was sent on /oauth-authorize, which is always the case for public clients. Verified using SHA‑256 (S256)." },
 ]} title="Body" />
 
 ```bash
@@ -47,13 +52,13 @@ curl -X POST 'https://api.wundertreos.com/functions/v1/oauth-token' \
 
 ## Refresh an access token
 
-Each refresh **rotates** the refresh token — the old one is revoked and a new one is returned alongside the new access token.
+Each refresh **rotates** the refresh token: the old one is revoked and a new one is returned alongside the new access token. Store the new refresh token every time. If a refresh fails with `invalid_grant`, send the user through [`/oauth-authorize`](/oauth/authorize) again.
 
 <ParamTable rows={[
   { name: "grant_type", type: "string", required: true, description: "Must be `refresh_token`." },
   { name: "refresh_token", type: "string", required: true, description: "The refresh token from a prior exchange." },
   { name: "client_id", type: "string", required: true, description: "Your OAuth client ID." },
-  { name: "client_secret", type: "string", required: true, description: "Your OAuth client secret." },
+  { name: "client_secret", type: "string", description: "Your OAuth client secret. Required for confidential clients; public clients leave it out." },
 ]} title="Body" />
 
 ## Response
@@ -64,17 +69,20 @@ Each refresh **rotates** the refresh token — the old one is revoked and a new 
   "token_type": "Bearer",
   "expires_in": 3600,
   "refresh_token": "1d3e5c7f9a1d3e5c7f9a1d3e5c7f9a1d3e5c7f9a1d3e5c7f9a1d3e5c7f9a1d3e",
-  "scope": "contacts:read contacts:write webhooks:write"
+  "scope": "crm:read crm:write webhooks:write"
 }
 ```
 
-`expires_in` is always `3600` (1 hour).
+`expires_in` is always `3600` (1 hour). `scope` lists what was actually granted, which can be less than you asked for.
 
 ## Errors
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | Missing `grant_type`, `code`, `redirect_uri`, or `refresh_token`. |
-| 400 | `invalid_grant` | Code or refresh token is unknown, expired, already used, or was issued to a different client. PKCE verifier mismatch. |
+| 400 | `invalid_request` | Missing `grant_type`, `code`, `redirect_uri`, or `refresh_token`, or a body that cannot be read. |
+| 400 | `invalid_grant` | The code or refresh token is unknown, expired, already used or revoked, or was issued to a different client; `redirect_uri` does not match the one used on `/oauth-authorize`; the PKCE verifier does not match; or the person who approved the connection is no longer a member of the organization (`Authorization is no longer valid.`). |
 | 400 | `unsupported_grant_type` | `grant_type` is neither `authorization_code` nor `refresh_token`. |
-| 401 | `invalid_client` | Missing or wrong `client_id` / `client_secret`. |
+| 401 | `invalid_client` | `client_id` is missing or unknown, the client is inactive, a confidential client sent no secret or the wrong one, or the Basic header is malformed. |
+| 405 | `method_not_allowed` | Any method other than `POST`. |
+| 500 | `server_error` | The tokens could not be issued. Retry. |
+| 503 | `server_error` | The person's membership could not be confirmed at that moment. Nothing is wrong with the code or token. Retry after a short wait. |

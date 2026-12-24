@@ -1,6 +1,6 @@
 export const meta = {
   title: "Delete contact",
-  description: "Permanently remove a contact.",
+  description: "Move a contact to the trash.",
 };
 
 <MethodBadge method="DELETE" path="/api-contacts/:id" />
@@ -8,10 +8,12 @@ export const meta = {
 <TryIt method="DELETE" path="/api-contacts/:id" />
 
 
-Requires the `contacts:write` scope.
+Requires the `crm:write` scope (the legacy `contacts:write` alias also works).
 
-<Callout type="warn" title="Destructive">
-Deletion is permanent. Related activity rows referencing the contact may also be removed depending on workspace settings.
+The contact moves to the **trash**, the same as deleting it in the app. It stays there for **30 days**, during which someone in your organization can restore it from the Contacts page. After 30 days it is deleted for good.
+
+<Callout type="warn" title="A trashed contact is gone from the API">
+A contact in the trash returns <code>404</code> from Get, Update and Add tags, and is left out of List and Search. There is no API call to restore it or to delete it sooner; both are done in the app.
 </Callout>
 
 ## Path parameters
@@ -30,6 +32,15 @@ curl -X DELETE \
 
 ## Response
 
-Returns `204 No Content` on success.
+Returns `204 No Content`.
 
-`403` if the credential lacks `contacts:write`. `500 server_error` if the database delete fails.
+The call is safe to repeat: an ID that does not exist in your organization, or a contact that is already in the trash, also returns `204`. A `204` therefore means "this contact is not in your active contacts", not "a contact was just moved".
+
+Moving a contact to the trash does not emit a webhook event.
+
+## Errors
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | The credential lacks the `crm:write` scope. |
+| 500 | `server_error` | The contact could not be moved to the trash. |

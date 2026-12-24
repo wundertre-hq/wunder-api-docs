@@ -23,7 +23,8 @@ Requires the `crm:write` scope (the legacy `contacts:write` alias also works). O
 
 <ParamTable rows={[
   { name: "title", type: "string", description: "New deal name. Must be non-empty." },
-  { name: "value", type: "number | string", description: "Monetary value. Strings such as \"$1,200.50\" are parsed." },
+  { name: "value", type: "number | string", description: "Monetary value. A number, or text such as \"$1,200.50\". No plus or minus sign, at most 2 decimal places, and no more than 999,999,999,999.99. Commas must group thousands (\"12,500\"); one comma followed by one or two digits is read as a decimal comma (\"12,5\" is 12.5). null or an empty string is treated as not sent: the value stays as it is. Send 0 to set it to zero." },
+  { name: "service_type", type: "string | null", description: "The service the deal is for. Up to 200 characters after trimming; a longer value is refused, not cut. null or an empty string clears it." },
   { name: "currency", type: "string", description: "ISO 4217 code. Upper-cased on save. Cannot be null." },
   { name: "expected_close_date", type: "string (YYYY-MM-DD) | null", description: "Send null to clear." },
   { name: "notes", type: "string | null", description: "Replaces the deal's notes. Send null to clear." },
@@ -47,6 +48,8 @@ The endpoint does everything the app does when you drag a card on the board, so 
 - **Changing `value`** writes a `value_change` activity on the deal.
 
 `status` is the easy path for integrations: `{ "status": "won" }` needs no lookup. If the deal's pipeline has no stage flagged won (or lost), the timestamp is still recorded, the deal stays in its current stage, and the response carries a `meta.warning` explaining that. Flag a stage in **Settings → Pipelines** to fix it.
+
+`meta.warning` also appears when a deal becomes won and its contact is linked to your field service software, because revenue that system already tracks would be counted twice in the contact's lifetime value. Neither warning stops the write. When both apply they arrive as one string.
 
 Re-sending `status: "won"` to a deal that is already won is a no-op that returns `200` with the unchanged deal, so re-running a Zap or a webhook retry is safe.
 
@@ -120,7 +123,8 @@ When `status` was sent but the pipeline has no matching flagged stage:
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | The body has no updatable fields or is not valid JSON; `title` is empty; `value` is not numeric; `expected_close_date` is not `YYYY-MM-DD`; `status` is not `won` or `lost`; both `stage_id` and `status` were sent; `stage_id` is not in the deal's pipeline; or `contact_id` / `company_id` doesn't exist in your organization. |
+| 400 | `invalid_request` | The body has no updatable fields, or is not a JSON object; `title` is empty; `value` is not an amount the rules above accept; `currency` is empty; `service_type` is not text or is longer than 200 characters; `expected_close_date` is not `YYYY-MM-DD`; `notes` or `lost_reason` is not text or null; `status` is not `won` or `lost`; both `stage_id` and `status` were sent; `stage_id` is not a UUID or is not in the deal's pipeline; `contact_id` or `company_id` is not a UUID, is not in your organization, or the contact is in the trash. `message` says which. |
 | 403 | `forbidden` | The credential lacks the `crm:write` scope. |
-| 404 | `not_found` | No deal with that ID in the caller's organization. |
+| 404 | `not_found` | No deal with that ID in the caller's organization, or the ID is not a UUID. |
+| 405 | `method_not_allowed` | `DELETE` and other methods. Deals cannot be deleted through the API. |
 | 500 | `server_error` | Database write failed. |

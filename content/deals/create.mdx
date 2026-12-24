@@ -8,6 +8,7 @@ export const meta = {
 <TryIt method="POST" path="/api-deals" body={`{
   "title": "Acme — Annual plan",
   "value": 12000,
+  "service_type": "Quarterly pest control",
   "contact_id": "c8b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c"
 }`} />
 
@@ -20,13 +21,14 @@ Only `title` is required. If you omit `pipeline_id` the deal lands in your organ
 
 <ParamTable rows={[
   { name: "title", type: "string", required: true, description: "Deal name as it appears on the board." },
-  { name: "value", type: "number | string", description: "Monetary value. Strings such as \"$1,200.50\" are parsed; an empty string or omitted value is stored as 0." },
+  { name: "value", type: "number | string", description: "Monetary value. A number, or text such as \"$1,200.50\". No plus or minus sign, at most 2 decimal places, and no more than 999,999,999,999.99. Commas must group thousands (\"12,500\"); one comma followed by one or two digits is read as a decimal comma (\"12,5\" is 12.5). Leave it out, or send null or an empty string, and the deal is created with 0." },
+  { name: "service_type", type: "string | null", description: "The service the deal is for, such as \"Quarterly pest control\". Up to 200 characters after trimming; a longer value is refused, not cut. null or an empty string stores nothing." },
   { name: "currency", type: "string", description: "ISO 4217 code (e.g. USD). Upper-cased on save. Defaults to USD." },
-  { name: "contact_id", type: "uuid", description: "Link to a contact. Must belong to your organization." },
+  { name: "contact_id", type: "uuid", description: "Link to a contact. Must belong to your organization and not be in the trash." },
   { name: "company_id", type: "uuid", description: "Link to a company. Must belong to your organization." },
   { name: "pipeline_id", type: "uuid", description: "Pipeline to create the deal in. Defaults to the org's default pipeline." },
   { name: "stage_id", type: "uuid", description: "Stage within that pipeline. Defaults to the pipeline's first stage. Must belong to the resolved pipeline." },
-  { name: "expected_close_date", type: "string (ISO 8601 date)", description: "e.g. 2026-06-30." },
+  { name: "expected_close_date", type: "string (YYYY-MM-DD)", description: "e.g. 2026-06-30." },
   { name: "notes", type: "string", description: "Free-text notes on the deal." },
 ]} title="Body" />
 
@@ -41,6 +43,7 @@ curl -X POST \
     "title": "Acme — Annual plan",
     "value": 12000,
     "currency": "USD",
+    "service_type": "Quarterly pest control",
     "contact_id": "c8b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
     "expected_close_date": "2026-06-30"
   }'
@@ -60,6 +63,7 @@ Returns the created deal (same shape as [Get deal](/deals/get)):
     "pipeline_id": "p1a2b3c4-1111-2222-3333-444455556666",
     "stage_id": "s1a2b3c4-1111-2222-3333-444455556666",
     "title": "Acme — Annual plan",
+    "service_type": "Quarterly pest control",
     "value": 12000,
     "currency": "USD",
     "expected_close_date": "2026-06-30",
@@ -77,14 +81,27 @@ Returns the created deal (same shape as [Get deal](/deals/get)):
 
 Creating a deal emits a [`deal.created`](/webhooks/events) webhook event and fires any **Deal created** workflow triggers, exactly as if it had been created in the app.
 
+### Warnings
+
+The response can carry a `meta.warning`: a plain sentence about something worth a look that did not stop the write. On create it appears when the deal starts in a won stage and its contact is linked to your field service software, because revenue that system already tracks would be counted twice in the contact's lifetime value.
+
+```json
+{
+  "data": { "id": "d1e2f3a4-…", "stage_id": "s4a2b3c4-…", "won_at": "2026-12-01T15:00:00Z" },
+  "meta": {
+    "warning": "This contact is linked to GorillaDesk (your field management software). Make sure this deal isn't revenue GorillaDesk already tracks, or it will be counted twice in lifetime value."
+  }
+}
+```
+
 ## Errors
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | `title` is missing; `value` is not numeric; `pipeline_id`, `stage_id`, `contact_id`, or `company_id` doesn't exist in your organization; the org has no pipelines yet; or the body is not valid JSON. |
+| 400 | `invalid_request` | `title` is missing; `value` is not an amount the rules above accept; `service_type` is not text or is longer than 200 characters; `pipeline_id` is not a pipeline in your organization; `stage_id` is not a stage of that pipeline; `contact_id` is not a contact in your organization, or that contact is in the trash; `company_id` is not a company in your organization; the organization has no pipelines yet, or the pipeline has no stages; or the body is not valid JSON. `message` says which. |
 | 403 | `forbidden` | The credential lacks the `crm:write` scope. |
-| 500 | `server_error` | Database write failed. |
+| 500 | `server_error` | The deal could not be saved. Send IDs as UUIDs and `expected_close_date` as `YYYY-MM-DD`: a malformed one ends here, not in a `400`. |
 
 <Callout type="tip" title="Creating a deal that is already closed">
-There is no "create as won" flag. Create the deal, then call <a href="/deals/update">Update deal</a> with <code>{"{ \"status\": \"won\" }"}</code> — that moves it to the pipeline's won stage and stamps <code>won_at</code> in one request.
+There is no "create as won" flag. Create the deal, then call <a href="/deals/update">Update deal</a> with <code>{"{ \"status\": \"won\" }"}</code>. That moves it to the pipeline's won stage, stamps <code>won_at</code> and does everything else that winning a deal in the app does. If you already know the won stage's ID you can pass it as <code>stage_id</code> here instead: the deal is created in that stage with <code>won_at</code> set.
 </Callout>

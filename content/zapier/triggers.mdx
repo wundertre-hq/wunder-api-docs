@@ -9,10 +9,10 @@ Each Zapier trigger maps directly to a public API call. Real‑time triggers cre
 
 <SchemaTable title="Contact triggers" rows={[
   { name: "New Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.created. Subscribes via POST /api-webhook-subscriptions with event_types: [contact.created]. Falls back to GET /api-contacts?event=created&updated_since=… if hooks are unavailable." },
-  { name: "Updated Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.updated. Polling fallback: GET /api-contacts?updated_since=…&order=desc." },
-  { name: "Tag Added to Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.tag_added. Use this — not Updated Contact — when you want a Zap that runs only on tag changes. Polling fallback: GET /api-contacts?event=tag_added&updated_since=…." },
+  { name: "Updated Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.updated, which is sent on every saved change to a contact, including changes WundertreOS makes itself such as a new lead score. Add a Filter step if you only care about certain fields. Polling fallback: GET /api-contacts?updated_since=…&order=desc." },
+  { name: "Tag Added to Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.tag_added. Use this, not Updated Contact, when you want a Zap that runs only on tag changes. The event is sent whenever a contact's tag list changes, so it also runs when a tag is removed: add a Filter step on the tags field if you need one particular tag. Polling fallback: GET /api-contacts?event=tag_added&updated_since=…, which returns every recently updated contact, not only tagged ones." },
   { name: "Contact Enriched", type: "Real‑time (REST Hook)", description: "Fires on contact.enriched. Polling fallback: GET /api-contacts?event=enriched&updated_since=…." },
-  { name: "Note Added to Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.note_added. Polling fallback: GET /api-activities?type=note&created_since=…." },
+  { name: "Note Added to Contact", type: "Real‑time (REST Hook)", description: "Fires on contact.note_added, for notes people write and for notes WundertreOS adds itself, such as the note recorded when a contact is assigned. The payload holds the note; the contact's ID is in its contact_id field. Polling fallback: GET /api-activities?type=note&created_since=…." },
 ]} />
 
 ## Deal triggers
@@ -25,9 +25,9 @@ Each Zapier trigger maps directly to a public API call. Real‑time triggers cre
 ## Activity trigger
 
 <SchemaTable title="Activity trigger" rows={[
-  { name: "New Activity", type: "Polling", description: "GET /api-activities?created_since=…&type=<optional>. Filter by activity type (note, email, call, meeting, tag_added, enrichment) in the Zap step." },
+  { name: "New Activity", type: "Polling", description: "GET /api-activities?created_since=…&type=<optional>. Filter by activity type (for example note, email, sms, call, form_submission, booking, deal_stage_change) in the Zap step." },
 ]} />
 
 <Callout type="info" title="Hook lifecycle">
-When you turn a Zap on, Zapier calls <code>POST /api-webhook-subscriptions</code> with its hook URL and the matching <code>event_types</code>. When the Zap is turned off or deleted, Zapier calls <code>DELETE /api-webhook-subscriptions/:id</code>. Every delivery is signed — see <a href="/webhooks/signature">Verify signatures</a>.
+When you turn a Zap on, Zapier calls <code>POST /api-webhook-subscriptions</code> with its hook URL and the matching <code>event_types</code>. When the Zap is turned off or deleted, Zapier calls <code>DELETE /api-webhook-subscriptions/:id</code>. Every delivery is signed; see <a href="/webhooks/signature">Verify signatures</a>. Events are sent in batches about once a minute, so a real‑time trigger usually runs within a minute of the change.
 </Callout>

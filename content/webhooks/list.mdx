@@ -8,7 +8,7 @@ export const meta = {
 <TryIt method="GET" path="/api-webhook-subscriptions" />
 
 
-Requires the `webhooks:read` scope. Returns all subscriptions for the caller's organization, sorted by `created_at` descending.
+Requires the `webhooks:read` scope. Returns the subscriptions your organization has created, in the app or through the API, sorted by `created_at` descending. The list is not paginated.
 
 ## Example request
 
@@ -35,7 +35,16 @@ curl -X GET \
 }
 ```
 
-Note: the `secret` field is **not** returned by list or get — it is only shown once on creation. See [Create webhook subscription](/webhooks/create).
+<SchemaTable rows={[
+  { name: "data[].id", type: "uuid" },
+  { name: "data[].target_url", type: "string (URL)" },
+  { name: "data[].event_types", type: "string[]" },
+  { name: "data[].enabled", type: "boolean", description: "false when the subscription has been paused in the app, or switched off because the person who created it left the organization. A subscription that is off receives nothing." },
+  { name: "data[].description", type: "string", nullable: true },
+  { name: "data[].created_at", type: "string (ISO 8601)" },
+]} />
+
+Note: the `secret` field is **not** returned by list or get. It is only shown once on creation. See [Create webhook subscription](/webhooks/create).
 
 ## Get a single subscription
 

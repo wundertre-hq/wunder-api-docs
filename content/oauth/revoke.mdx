@@ -14,7 +14,9 @@ These endpoints are used by third-party OAuth integrations (such as Zapier). If 
 }`} />
 
 
-Use this when a user disconnects your integration. Implements [RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009) — the endpoint always returns `200` with an empty JSON body, even for unknown tokens, to avoid leaking information.
+Use this when a user disconnects your integration. Implements [RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009): the endpoint returns `200` with an empty JSON body, even for unknown tokens.
+
+Revoking one token does not revoke its partner. When a user disconnects, call this endpoint twice: once with the access token and once with the refresh token.
 
 Accepts either `application/x-www-form-urlencoded` or `application/json`.
 
@@ -22,9 +24,9 @@ Accepts either `application/x-www-form-urlencoded` or `application/json`.
 
 <ParamTable rows={[
   { name: "token", type: "string", required: true, description: "The access_token or refresh_token to revoke." },
-  { name: "token_type_hint", type: "string", description: "`access_token` or `refresh_token` — optional hint to narrow which table is checked first." },
-  { name: "client_id", type: "string", description: "Your OAuth client ID. Required for confidential clients." },
-  { name: "client_secret", type: "string", description: "Your OAuth client secret. Required for confidential clients." },
+  { name: "token_type_hint", type: "string", description: "`access_token` or `refresh_token`. Optional, and it is a filter, not a hint: with `access_token` only access tokens are checked, with `refresh_token` only refresh tokens. A wrong value means nothing is revoked, and the answer is still `200`. Leave it out unless you are sure." },
+  { name: "client_id", type: "string", description: "Your OAuth client ID. Send it with client_secret if your client has a secret." },
+  { name: "client_secret", type: "string", description: "Your OAuth client secret." },
 ]} title="Body" />
 
 ## Example
@@ -40,4 +42,6 @@ curl -X POST 'https://api.wundertreos.com/functions/v1/oauth-revoke' \
 
 ## Response
 
-`200 OK` with body `{}`. Returns `401 invalid_client` only if client credentials are provided but incorrect.
+`200 OK` with body `{}`. Returns `401 invalid_client` if client credentials are provided but incorrect, and `400 invalid_request` if a JSON body cannot be read.
+
+Users can also end a connection themselves in the app, under **Settings → Integrations & API → Authorized apps**. After that, your tokens answer `401`.

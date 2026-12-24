@@ -1,6 +1,6 @@
 export const meta = {
   title: "Get contact",
-  description: "Retrieve a single contact by ID.",
+  description: "Retrieve a single contact by ID, with its custom field values.",
 };
 
 <MethodBadge method="GET" path="/api-contacts/:id" />
@@ -33,8 +33,10 @@ curl -X GET \
     "last_name": "Doe",
     "email": "jane@example.com",
     "phone": "+15551234567",
+    "phone_extension": null,
+    "phone_to_check": null,
     "company": "Acme Inc",
-    "company_id": null,
+    "company_id": "b7c1d2e3-1111-2222-3333-444455556666",
     "job_title": "Head of Growth",
     "industry": "SaaS",
     "address_line1": "100 Market St",
@@ -44,22 +46,28 @@ curl -X GET \
     "zip": "94105",
     "country": "US",
     "tags": ["lead", "vip"],
-    "status": "active",
-    "stage": "customer",
+    "status": "customer",
+    "lifecycle": "crm",
     "source": "api",
     "score": 72,
     "notes": null,
     "linkedin_url": "https://linkedin.com/in/janedoe",
     "enriched_at": "2026-05-17T11:02:08Z",
-    "enrichment_status": "complete",
+    "enrichment_status": "done",
     "email_subscribed": true,
     "created_at": "2026-04-12T09:31:22Z",
     "updated_at": "2026-05-17T11:02:08Z",
-    "created_by": "u1b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c"
+    "created_by": "u1b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c",
+    "custom_fields": {
+      "account_number": "A-10442",
+      "service_plan": "Quarterly"
+    }
   }
 }
 ```
 
-Returns `404 not_found` if no contact matches in the caller's organization.
+`custom_fields` holds the contact's values for your organization's [custom fields](/contacts/custom-fields), keyed by field key. A field the contact has no value for is left out; the object is `{}` when there are none.
+
+Returns `404 not_found` if no contact matches in the caller's organization, or if the contact is in the trash.
 
 See [List contacts](/contacts/list) for the full field schema.
