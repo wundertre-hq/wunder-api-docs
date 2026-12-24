@@ -27,3 +27,12 @@ curl -X DELETE \
 ## Response
 
 Returns `204 No Content` on success. `404 not_found` if no subscription with that ID exists in your organization.
+
+Deleting a subscription also discards its deliveries that were still waiting or being retried. Nothing more is sent to the address.
+
+## Errors
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | Credential lacks `webhooks:read` or `webhooks:write`. |
+| 404 | `not_found` | No subscription with that ID in your organization. |

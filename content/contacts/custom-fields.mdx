@@ -1,0 +1,88 @@
+export const meta = {
+  title: "List custom fields",
+  description: "List the custom contact fields your organization has defined, so you know which keys and values Create, Update and Search accept.",
+};
+
+<MethodBadge method="GET" path="/api-contacts/custom-fields" />
+
+<TryIt method="GET" path="/api-contacts/custom-fields" />
+
+
+Requires the `crm:read` scope (the legacy `contacts:read` alias also works).
+
+Custom fields are the extra contact fields your organization adds in **Settings**: an account number, a service plan, a gate code. This endpoint returns their definitions in the order they appear in Settings. Use each field's `key` when you:
+
+- write values with [Create contact](/contacts/create#custom-fields) or [Update contact](/contacts/update), in `custom_fields`;
+- read values from `custom_fields` on [Get contact](/contacts/get) and [Search contacts](/contacts/search);
+- find a contact by a value with [Search contacts](/contacts/search) (`custom_field_key` and `custom_field_value`).
+
+Fields are created, renamed and removed in the app. The API reads the definitions and reads and writes the values.
+
+## Example request
+
+```bash
+curl -X GET \
+  'https://api.wundertreos.com/functions/v1/api-contacts/custom-fields' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+## Response
+
+```json
+{
+  "data": [
+    {
+      "key": "account_number",
+      "label": "Account number",
+      "type": "text",
+      "group": "Billing",
+      "description": null,
+      "options": [],
+      "required": false
+    },
+    {
+      "key": "service_plan",
+      "label": "Service plan",
+      "type": "dropdown",
+      "group": null,
+      "description": "The plan the customer is on.",
+      "options": ["Monthly", "Quarterly", "Annual"],
+      "required": false
+    }
+  ]
+}
+```
+
+<SchemaTable rows={[
+  { name: "data[].key", type: "string", description: "The field's key. This is the name you use in custom_fields and custom_field_key." },
+  { name: "data[].label", type: "string", description: "The field's name as shown in the app." },
+  { name: "data[].type", type: "string", description: "One of: text, long_text, email, phone, url, number, currency, date, datetime, checkbox, dropdown, multiselect." },
+  { name: "data[].group", type: "string", nullable: true, description: "The group the field sits under in the app." },
+  { name: "data[].description", type: "string", nullable: true },
+  { name: "data[].options", type: "string[]", description: "The choices for a dropdown or multiselect field. Empty for other types." },
+  { name: "data[].required", type: "boolean", description: "Whether the app marks the field as required. The API does not enforce it: a contact can be created without a value." },
+]} />
+
+## How values are stored
+
+Every value is stored and returned as text, shaped to the field's type:
+
+| Type | Accepted | Stored as |
+| --- | --- | --- |
+| `text`, `long_text`, `email`, `phone`, `url` | Any text. | The text as sent. |
+| `number` | Digits, with optional thousands commas. | The plain number (`"1,250"` becomes `1250`). |
+| `currency` | A number, with an optional `$` and commas. | The plain number (`"$1,250"` becomes `1250`). |
+| `date` | `YYYY-MM-DD` or `M/D/YYYY`. | `YYYY-MM-DD`. |
+| `datetime` | `YYYY-MM-DD HH:MM` or `YYYY-MM-DDTHH:MM`, seconds optional. No time zone: a value ending in `Z` or an offset is refused. | `YYYY-MM-DDTHH:MM`, with seconds if you sent them. |
+| `checkbox` | `true`, `yes`, `y`, `on`, `1` or `checked`; `false`, `no`, `n`, `off`, `0` or `unchecked`. A JSON `true` or `false` works too. | `"true"` or `"false"`. |
+| `dropdown` | One of the field's `options`, in any letter case. | The option as spelled in `options`. |
+| `multiselect` | A list or comma‑separated string of `options`. | The matched options, comma‑separated. |
+
+A value that does not fit the field's type is refused with `400` and nothing is written.
+
+## Errors
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | The credential lacks the `crm:read` scope. |
+| 500 | `server_error` | The definitions could not be read. |

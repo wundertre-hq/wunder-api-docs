@@ -5,7 +5,13 @@ export const meta = {
 
 ## 1. Add the app
 
-In the Zap editor, search for **WundertreOS** and select it as a trigger or action app.
+The WundertreOS app is added to your Zapier account by invitation:
+
+1. In WundertreOS, open **Settings → Integrations & API**.
+2. On the Zapier card, click **Connect with Zapier**. Zapier's invitation opens in a new tab.
+3. Accept the invitation in Zapier.
+
+From then on, **WundertreOS** appears when you search for an app in the Zap editor. Select it as a trigger or action app.
 
 ## 2. Sign in via OAuth
 
@@ -14,7 +20,7 @@ Click **Sign in with WundertreOS**. Zapier redirects your browser to:
 ```text
 https://api.wundertreos.com/functions/v1/oauth-authorize
   ?client_id=zapier
-  &redirect_uri=https://zapier.com/dashboard/auth/oauth/return
+  &redirect_uri=<Zapier's own return address>
   &response_type=code
   &scope=contacts:read%20contacts:write%20webhooks:read%20webhooks:write
   &state=<zapier_state>
@@ -22,8 +28,8 @@ https://api.wundertreos.com/functions/v1/oauth-authorize
 
 This is the standard [OAuth 2.0 authorization code](/oauth/authorize) endpoint. WundertreOS:
 
-1. Shows the consent screen.
-2. Asks you to pick an organization (if your user belongs to more than one).
+1. Asks you to sign in, if you are not signed in already.
+2. Shows the consent screen, where you pick the organization to connect (if you belong to more than one) and approve.
 3. Redirects back to Zapier with a `code`.
 
 Zapier then exchanges that code at [`POST /oauth-token`](/oauth/token) and stores the resulting `access_token` (1 hour) + `refresh_token`. Refresh tokens are rotated on every refresh.
@@ -40,7 +46,9 @@ Pick a [trigger](/zapier/triggers) and one or more [actions](/zapier/actions).
 
 ## Disconnecting
 
-Removing the connection from Zapier calls [`POST /oauth-revoke`](/oauth/revoke), which marks the refresh token (and any associated access tokens) as revoked. You can also revoke an active session from **WundertreOS → Settings → Integrations & API**.
+Remove the connection in Zapier, and revoke it in WundertreOS under **Settings → Integrations & API → Authorized apps**. Revoking it there ends every access and refresh token for the connection at once.
+
+The connection belongs to the person who approved it. If that person leaves your organization, it stops working and the Zaps that use it fail until someone else reconnects.
 
 <Callout type="tip" title="One org per connection">
 Every Zapier connection is bound to a single WundertreOS organization. If you operate multiple orgs, create one Zapier connection per org and pick the right one in each Zap step.

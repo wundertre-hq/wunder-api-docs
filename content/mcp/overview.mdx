@@ -3,9 +3,9 @@ export const meta = {
   description: "Connect AI agents to WundertreOS over the Model Context Protocol.",
 };
 
-WundertreOS ships a first-class **MCP (Model Context Protocol) server**, so AI agents — Claude, ChatGPT, Claude Code, or anything else that speaks MCP — can operate your workspace directly: look up contacts, move deals, schedule social posts, pull ad performance, build workflows, and much more.
+WundertreOS ships a first-class **MCP (Model Context Protocol) server**, so AI agents (Claude, ChatGPT, Claude Code, or anything else that speaks MCP) can operate your workspace directly: look up contacts, move deals, schedule social posts, pull ad performance, build workflows, and much more.
 
-While the REST API covers contacts, deals, activities, and webhooks, the MCP server exposes the **full WundertreOS tool registry — 200+ tools** spanning CRM, prospecting, social, ads, email/SMS marketing, content generation, websites and landing pages, support, analytics, workflows, and business knowledge. These are the same tools that power Wunder, the in-app agent, so agent capabilities stay identical inside and outside the product.
+While the REST API covers contacts, deals, activities, and webhooks, the MCP server exposes the **WundertreOS tool registry: more than 350 tools** spanning CRM, prospecting, social, ads, email/SMS marketing, content generation, websites and landing pages, support, analytics, workflows, and business knowledge. These are the same tools that power Wunder, the in-app agent, so agent capabilities stay the same inside and outside the product.
 
 ## Endpoints
 
@@ -14,42 +14,78 @@ While the REST API covers contacts, deals, activities, and webhooks, the MCP ser
 | OAuth clients (claude.ai, ChatGPT, Claude Code) | `https://os.wundertre.com/mcp` |
 | API-key clients (scripts, header-capable MCP clients) | `https://api.wundertreos.com/functions/v1/api-mcp` |
 
-The `os.wundertre.com/mcp` URL fronts the same server and additionally serves the OAuth discovery metadata MCP hosts need (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`), so hosts can bootstrap the entire auth flow from that one URL.
+The `os.wundertre.com/mcp` URL fronts the same server and additionally serves the [OAuth discovery metadata](/oauth/register#discovery) MCP hosts need, so hosts can bootstrap the entire auth flow from that one URL.
+
+### One area at a time
+
+The full endpoint offers every tool the credential allows. Many AI clients work better with a shorter tool list, so each area of the product also has its own endpoint that offers only that area's tools. Add the family name to either URL:
+
+```text
+https://os.wundertre.com/mcp/crm
+https://api.wundertreos.com/functions/v1/api-mcp/crm
+```
+
+| Family | What its tools cover |
+| --- | --- |
+| `crm` | Contacts, companies, deals, pipelines, tasks, bookings, products, calls |
+| `prospecting` | Prospect lists and lead analysis |
+| `social` | Social accounts, posts, scheduling, inbox, comments |
+| `ads` | Ad campaigns, performance, Local Services leads |
+| `marketing` | Email and SMS campaigns, funnels, SEO and competitive research |
+| `content` | Copy and image generation, saved designs and videos, the Media Library |
+| `web` | Websites, landing pages, forms, chatbots, quotes |
+| `support` | Tickets, memberships, referrals, knowledge base |
+| `insights` | Reports, web analytics, attribution, audit log |
+| `workflows` | Automation workflows and enrollments |
+| `knowledge` | Business profile, personas, competitors, goals |
+
+You can connect several family endpoints side by side. A family that does not exist answers `404` with `"error": "unknown_mcp_endpoint"`. Webhook subscriptions have no MCP tools; manage them with the [REST API](/webhooks/create).
 
 ## Transport & protocol
 
-- **Streamable HTTP in stateless JSON mode** — every call is a self-contained `POST`; no session to manage.
+- **Streamable HTTP in stateless JSON mode.** Every call is a self-contained `POST`; there is no session to manage. `GET` and `DELETE` answer `405`.
+- One JSON-RPC message per request. Batches (a JSON array of messages) are rejected.
 - Protocol versions `2025-06-18`, `2025-03-26`, and `2024-11-05` are accepted.
-- Supported methods: `initialize`, `ping`, `tools/list`, `tools/call`.
+- Supported methods: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/templates/list` and `resources/read`. Notifications are accepted and answered with `202`.
+- The `resources` methods serve the interactive views a few tools offer in hosts that support them, such as a preview of a social post.
 
 ## Authentication & scopes
 
 The MCP server uses the **same credentials as the REST API**:
 
-- `Authorization: Bearer <OAuth access token>` — issued via the standard [OAuth flow](/oauth/authorize) (what claude.ai and ChatGPT use, via automatic [dynamic client registration](/mcp/connect)).
-- `Authorization: Bearer <API key>` or `X-API-Key: <key>` — from **Settings → Integrations & API**.
+- `Authorization: Bearer <OAuth access token>`, issued via the standard [OAuth flow](/oauth/authorize). This is what claude.ai and ChatGPT use, after they [register themselves](/oauth/register) automatically.
+- `X-API-Key: <key>` or `Authorization: Bearer <key>`, with a key from **Settings → Integrations & API → API Keys**. The MCP server is the only place a key is accepted as a Bearer token.
 
-Every tool is mapped to a [scope family](/reference/scopes). `tools/list` returns only the tools your credential's scopes allow, and the scope is re-checked on every `tools/call` — a narrowly scoped connection simply never sees tools it can't use.
+Every tool is mapped to a [scope](/reference/scopes). `tools/list` returns only the tools your credential's scopes allow, and the scope is re-checked on every `tools/call`, so a narrowly scoped connection never sees tools it can't use.
+
+Two more things shape the list:
+
+- **The person behind the credential.** A connection acts as the user who approved it or created the key. It is offered only the tools for the parts of the product that person can use in the app, whatever scopes it holds. A team member with access to social but not to ads gets no ads tools.
+- **Opt-in scopes.** Publishing website pages (`web:publish`) and reading and moderating blog comments (`web:comments`) are never granted by default. A connection has them only when they were [asked for by name](/reference/scopes#opt-in-scopes).
 
 ## Read-only vs. action tools
 
 Tools are annotated so MCP hosts can show the right approval UX:
 
 - **Read tools** (`readOnlyHint: true`) are safe to call freely.
-- **Action tools** create, update, send, or delete real data. They take effect immediately — the approval step belongs to the MCP host (e.g. Claude asks you before running them).
+- **Action tools** create, update, send, or delete real data. They take effect immediately. The approval step belongs to the MCP host (for example, Claude asks you before running them).
 - **Destructive tools** (deletes, cancellations) additionally carry `destructiveHint: true`.
 
-Every action call is recorded in your organization's **audit log** with the tool name and arguments, attributed to "External agent (MCP)" — so there is always a trail of what an agent changed.
+A few tools that only look something up are still not marked read-only, because each call uses a metered service such as a research lookup. Hosts ask before running those too.
+
+Every action call that succeeds is recorded in your organization's **audit log** with the tool name and its arguments, attributed to "External agent (MCP)" followed by the name of the API key or connected app. Personal details found in the arguments are masked in the log. There is always a trail of what an agent changed.
 
 <Callout type="warn" title="Agents act with your credential's permissions">
-A full-grant API key lets a connected agent do everything the key allows, without per-call server-side confirmation. Scope credentials to what the agent actually needs, and revoke them from <strong>Settings → Integrations &amp; API</strong> if anything looks wrong.
+An API key carries every scope family, so an agent connected with one can do everything its creator can do in those areas, without a server-side confirmation per call. Connect an agent to a family endpoint, or through OAuth with only the scopes it needs, when you want to limit it. Revoke a key or a connected app from <strong>Settings → Integrations &amp; API</strong> if anything looks wrong.
 </Callout>
 
 ## Rate limits & response size
 
-MCP calls share the org's [rate limit](/rate-limits) (60 requests / 60 seconds) with the REST API — a busy agent conversation and your Zapier polling draw from the same bucket. Tool results are returned as text (plus structured JSON where available) and truncated at 100,000 characters.
+Tool calls (`tools/call`) share the organization's [rate limit](/rate-limits) of 60 requests per 60 seconds with the REST API, so a busy agent conversation and your Zapier polling draw on the same allowance. Protocol messages (`initialize`, `tools/list`, `ping` and notifications) are counted separately, at 120 per 60 seconds, so reconnecting and listing tools does not use up your tool calls.
+
+Tool results are returned as text, plus structured JSON where available, and the text is cut off at 100,000 characters. A tool that fails returns a normal result marked `isError: true` with the reason, so the agent can correct itself and try again.
 
 ## What's next
 
-- [Connect an AI agent](/mcp/connect) — claude.ai, Claude Code, ChatGPT, and API-key clients
-- [Scopes](/reference/scopes) — the permission families that gate tools
+- [Connect an AI agent](/mcp/connect): claude.ai, Claude Code, ChatGPT, and API-key clients
+- [Scopes](/reference/scopes): the permission families that gate tools

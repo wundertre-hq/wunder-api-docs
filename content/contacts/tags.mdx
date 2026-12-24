@@ -1,0 +1,60 @@
+export const meta = {
+  title: "Add tags to a contact",
+  description: "Add one or more tags to a contact without replacing the tags it already has.",
+};
+
+<MethodBadge method="POST" path="/api-contacts/:id/tags" />
+
+<TryIt method="POST" path="/api-contacts/:id/tags" body={`{
+  "tags": ["vip"]
+}`} />
+
+
+Requires the `crm:write` scope (the legacy `contacts:write` alias also works). Powers the Zapier "Add Tag to Contact" action.
+
+The tags you send are merged into the contact's existing list. A tag the contact already has, in any letter case, is not added twice, so the call is safe to repeat. To replace the whole list instead, send `tags` to [Update contact](/contacts/update).
+
+There is no call that removes a single tag. To remove one, read the contact, drop the tag from its list, and send the remaining list to [Update contact](/contacts/update).
+
+## Path parameters
+
+<ParamTable rows={[
+  { name: "id", type: "uuid", required: true, description: "The contact ID. Must belong to the caller's organization." },
+]} title="Path" />
+
+## Request body
+
+<ParamTable rows={[
+  { name: "tags", type: "string[] | string", required: true, description: "The tag or tags to add: an array, a single tag, or a comma‑separated string (\"vip, renewal\"). At least one is required." },
+]} title="Body" />
+
+New tags are also added to your organization's tag list, so they appear in tag pickers across the app.
+
+## Example request
+
+```bash
+curl -X POST \
+  'https://api.wundertreos.com/functions/v1/api-contacts/c8b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c/tags' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{ "tags": ["vip", "renewal"] }'
+```
+
+## Response
+
+Returns the updated contact (same shape as [List contacts](/contacts/list), without `custom_fields`):
+
+```json
+{ "data": { "id": "c8b1f3a0-…", "tags": ["lead", "vip", "renewal"], "updated_at": "2026-05-17T14:05:00Z" } }
+```
+
+Adding a tag emits the [`contact.tag_added`](/webhooks/events) webhook event, along with `contact.updated`. When the contact already has every tag you send, its tag list does not change, and only `contact.updated` is sent.
+
+## Errors
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `invalid_request` | `tags` is missing or empty, is not a string or a list of strings, or the body is not valid JSON. |
+| 403 | `forbidden` | The credential lacks the `crm:write` scope. |
+| 404 | `not_found` | No contact with that ID in the caller's organization, or the contact is in the trash. |
+| 500 | `server_error` | Database write failed. |

@@ -20,7 +20,9 @@ X-Wunder-Signature: sha256=<64-char hex>
 X-Hook-Signature:   sha256=<64-char hex>
 ```
 
-The signature covers the **exact raw bytes** of the JSON request body. Re‑serializing the body before verifying will fail — always verify against the raw bytes you received.
+The signature covers the **exact raw bytes** of the JSON request body. Re‑serializing the body before verifying will fail, so always verify against the raw bytes you received.
+
+Each attempt is signed on its own. A retry carries a new `delivered_at`, so its body and its signature differ from the first attempt's. Verify every request against its own body; do not compare signatures between attempts.
 
 ## Node.js example
 
@@ -71,9 +73,16 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
     return hmac.compare_digest(sig, expected)
 ```
 
+## How deliveries are sent
+
+- Events are sent in batches about once a minute, so a delivery usually arrives within a minute of the change, not instantly. Deliveries can arrive out of order.
+- Your endpoint has **10 seconds** to answer. Any `2xx` status counts as received.
+- Redirects are not followed. A `3xx` answer counts as a failure, so register the final address.
+- The address must still be a public web address at the moment of each attempt.
+
 ## Retries and idempotency
 
-Failed deliveries (non‑2xx response or a connection error) are retried with exponential backoff. The full schedule is **8 attempts**:
+Failed deliveries (a non‑2xx answer, a redirect, a timeout or a connection error) are retried with increasing waits. The full schedule is **8 attempts**:
 
 | Attempt | Wait before retry |
 | --- | --- |
@@ -84,8 +93,8 @@ Failed deliveries (non‑2xx response or a connection error) are retried with ex
 | 5 | 1 hour |
 | 6 – 8 | 6 hours |
 
-After 8 failed attempts the event is marked `failed` and dropped.
+After 8 failed attempts the event is marked `failed` and dropped; that is a little over 19 hours after the first attempt. Failed deliveries never switch a subscription off: later events are still sent, each with its own 8 attempts.
 
 <Callout type="tip" title="Use X-Wunder-Delivery for dedupe">
-WundertreOS may retry a successful delivery if your endpoint times out before responding. Dedupe by the <code>X-Wunder-Delivery</code> header (which equals the event <code>id</code>) and return <code>200</code> as soon as you've persisted the event — process it asynchronously.
+WundertreOS retries a delivery if your endpoint does not answer within 10 seconds, even when you went on to process it. Ignore repeats by the <code>X-Wunder-Delivery</code> header, which equals the body's top‑level <code>id</code> and stays the same on every retry, and return <code>200</code> as soon as you have stored the event. Process it afterwards.
 </Callout>

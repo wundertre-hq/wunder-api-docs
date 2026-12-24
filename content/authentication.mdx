@@ -1,6 +1,6 @@
 export const meta = {
   title: "Authentication",
-  description: "Authenticate API requests using OAuth 2.0 Bearer tokens or scoped API keys.",
+  description: "Authenticate API requests using OAuth 2.0 Bearer tokens or API keys.",
 };
 
 The WundertreOS API supports **two authentication methods**. Use whichever fits your integration model.
@@ -10,7 +10,9 @@ The WundertreOS API supports **two authentication methods**. Use whichever fits 
 | **OAuth 2.0 Bearer token** | Third‑party apps acting on behalf of a WundertreOS user (Zapier, Make, your own SaaS) | `Authorization: Bearer <token>` |
 | **API key** | First‑party integrations, server‑to‑server scripts, internal automation | `X-API-Key: <key>` |
 
-Both methods authenticate to a single organization and are checked against the same scope rules. Bearer tokens and API keys are stored only as SHA‑256 hashes server‑side — the raw value is shown to you exactly once at creation.
+Both methods authenticate to a single organization and are checked against the same scope rules. Bearer tokens and API keys are stored only as SHA‑256 hashes server‑side, so the raw value is shown to you exactly once at creation.
+
+Every credential belongs to a person: the user who approved the OAuth connection or created the API key. The credential works for as long as that person is a member of the organization. When they leave, it stops working, along with any [webhook subscriptions](/webhooks/create) it created.
 
 ## 1. OAuth 2.0 Bearer tokens
 
@@ -24,20 +26,22 @@ There are two ways to obtain a Bearer token:
 
 ### a. Connect through Zapier (no code)
 
-When a user connects your Zap to WundertreOS, Zapier handles the OAuth dance for you. The Zap receives a fresh access token automatically — see the [Zapier connect guide](/zapier/connect).
+When a user connects your Zap to WundertreOS, Zapier handles the OAuth dance for you. The Zap receives a fresh access token automatically. See the [Zapier connect guide](/zapier/connect).
 
 ### b. Direct OAuth flow
 
 <Callout type="info">
-This section is for developers building applications that connect to WundertreOS on behalf of their users. If you just want to call the API directly or test endpoints, skip to [API keys](#2-api-keys) — that's the right method for you.
+This section is for developers building applications that connect to WundertreOS on behalf of their users. If you just want to call the API directly or test endpoints, skip to [API keys](#2-api-keys). That is the right method for you.
 </Callout>
 
-If you're building your own integration, run a standard OAuth 2.0 authorization‑code flow (PKCE S256 supported and recommended for public clients):
+If you're building your own integration, run a standard OAuth 2.0 authorization‑code flow. PKCE with `S256` is **required** for public clients (apps that cannot keep a secret, such as desktop and AI agent clients) and recommended for everyone else:
 
 1. Redirect the user to `GET /oauth-authorize` ([reference](/oauth/authorize))
 2. The user picks an organization and approves the requested scopes
 3. WundertreOS redirects back to your `redirect_uri` with a `code` and your `state`
 4. Exchange the code for tokens at `POST /oauth-token` ([reference](/oauth/token))
+
+An app that needs its own `client_id` without contacting Wundertre first, as most MCP clients do, can [register itself](/oauth/register).
 
 ### Example request
 
@@ -49,7 +53,12 @@ curl -X GET \
 
 ## 2. API keys
 
-API keys are long‑lived, organization‑scoped credentials issued from the WundertreOS dashboard under **Settings → Integrations & API**. The raw key is an opaque random string; the dashboard shows it once and stores only its hash.
+API keys are long‑lived, organization‑scoped credentials. Create one in the app under **Settings → Integrations & API → API Keys**.
+
+- **Who can create one.** Organization owners and admins. They are also the ones who can revoke a key.
+- **What it looks like.** `wt_` followed by 64 hexadecimal characters. The full key is shown once, when it is created. After that the list shows only its first 10 characters, so you can tell keys apart.
+- **What it can do.** A key carries every [scope family](/reference/scopes), read and write. There is no per‑key scope picker. Two permissions are left off unless you tick them when you create the key: publishing website pages (`web:publish`) and reading and moderating blog comments (`web:comments`). Both matter only to [AI agents](/mcp/overview).
+- **How long it lasts.** A key does not expire. It works until someone revokes it, or until the person who created it leaves the organization.
 
 Pass the key in the `X-API-Key` header:
 
@@ -59,23 +68,27 @@ curl -X GET \
   -H 'X-API-Key: YOUR_API_KEY'
 ```
 
-Each call updates the key's `last_used_at` timestamp so you can audit activity from the dashboard.
+<Callout type="warn" title="On REST endpoints, send the key in X-API-Key">
+On the REST endpoints, <code>Authorization: Bearer</code> is always read as an OAuth access token. A key sent that way is refused with <code>401</code>, and it is refused even when a valid <code>X-API-Key</code> header is sent alongside it. Send the key in <code>X-API-Key</code> and leave <code>Authorization</code> out. The <a href="/mcp/connect">MCP server</a> is the one exception: it accepts a key in either header, because many AI clients can only send a Bearer token.
+</Callout>
+
+Each call updates the key's **Last used** time, so you can audit activity from the API Keys list.
 
 <Callout type="warn" title="Treat API keys like passwords">
-Never commit keys to source control or ship them in client‑side code. Use server‑side env vars and revoke keys from the dashboard if you suspect exposure.
+Never commit keys to source control or ship them in client‑side code. Use server‑side env vars and revoke a key from the API Keys list if you suspect exposure.
 </Callout>
 
 ## Choosing a method
 
 - **Distributing to many users?** Use OAuth.
 - **One organization, one integration, one server?** Use an API key.
-- **Both work simultaneously** — pick per integration.
+- **Both work simultaneously.** Pick per integration.
 
-Both credential types also authenticate the [MCP server](/mcp/overview) — the same key or token works for REST calls and agent tool calls.
+Both credential types also authenticate the [MCP server](/mcp/overview): the same key or token works for REST calls and agent tool calls.
 
 ## Errors
 
-If authentication fails you'll receive HTTP `401` with:
+If authentication fails you'll receive HTTP `401` with `"error": "unauthorized"` and a `message` that says why:
 
 ```json
 {
@@ -84,11 +97,32 @@ If authentication fails you'll receive HTTP `401` with:
 }
 ```
 
-Missing or insufficient scope returns HTTP `403`:
+| `message` | What it means |
+| --- | --- |
+| `Missing authentication credentials.` | Neither `Authorization` nor `X-API-Key` was sent. |
+| `Empty bearer token.` | `Authorization: Bearer` was sent with nothing after it. |
+| `Invalid or unknown access token.` | The Bearer token is not one WundertreOS issued. An API key sent as a Bearer token on a REST endpoint ends here too. |
+| `Access token has expired.` | Access tokens last 1 hour. [Refresh it](/oauth/token). |
+| `Access token has been revoked.` | The connection was revoked in the app or through [`/oauth-revoke`](/oauth/revoke). |
+| `Invalid or unknown API key.` | The key is not one WundertreOS issued. |
+| `API key has been revoked.` | The key was revoked in the app. |
+| `This credential's owner is no longer a member of this organization.` | The person who created the key, or approved the connection, has left. Create a new credential. |
+| `Unrecognised authentication scheme.` | The `Authorization` header is not a Bearer token. |
+
+A missing or insufficient scope returns HTTP `403`. The `message` names the scope you need:
 
 ```json
 {
   "error": "forbidden",
-  "message": "Scope 'crm:write' is required."
+  "message": "Scope 'crm:read' is required."
+}
+```
+
+Rarely, WundertreOS cannot confirm a credential's owner at that moment and answers `503`. Nothing is wrong with the credential. Retry after a short wait:
+
+```json
+{
+  "error": "service_unavailable",
+  "message": "Couldn't verify this credential just now, try again."
 }
 ```

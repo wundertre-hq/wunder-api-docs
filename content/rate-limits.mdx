@@ -5,15 +5,9 @@ export const meta = {
 
 ## Rate limits
 
-The API enforces a **sliding window of 60 requests per 60 seconds per organization**, regardless of credential type. Multiple API keys or OAuth tokens belonging to the same org share the same bucket.
+The API allows **60 requests per 60 seconds per organization**, regardless of credential type. Multiple API keys or OAuth tokens belonging to the same organization share the same allowance.
 
-Every response includes rate‑limit headers:
-
-```text
-X-RateLimit-Limit: 60
-X-RateLimit-Remaining: 47
-X-RateLimit-Reset: 1747500000
-```
+The window is fixed, not rolling: it opens with your first request and closes 60 seconds later, and then the count starts again from zero.
 
 When you exceed the limit you'll receive `429 Too Many Requests`:
 
@@ -25,11 +19,22 @@ When you exceed the limit you'll receive `429 Too Many Requests`:
 }
 ```
 
-Both the JSON body and the `Retry-After` header tell you how many seconds to wait. Back off at least that long before retrying.
+Both the JSON body and the `Retry-After` header tell you how many seconds are left in the window. Back off at least that long before retrying.
 
-<Callout type="info">
-If the rate‑limiting subsystem is briefly unavailable, requests are allowed through (<em>fail open</em>) — your integration will not error out due to infrastructure hiccups.
-</Callout>
+The `429` response also carries rate‑limit headers. Successful responses do not, so you cannot read your remaining allowance ahead of time. Pace your requests and handle the `429`:
+
+```text
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 1747500000
+Retry-After: 12
+```
+
+`X-RateLimit-Reset` is the Unix time, in seconds, at which the window closes.
+
+### AI agents (MCP)
+
+The [MCP server](/mcp/overview) counts two things separately. Tool calls (`tools/call`) draw on the same 60‑per‑minute allowance as REST requests. Protocol messages (`initialize`, `tools/list`, `ping` and notifications) have their own allowance of **120 per 60 seconds** per organization, so an agent that reconnects or lists tools often does not use up your REST requests.
 
 ## Best practices
 
@@ -54,6 +59,8 @@ Similar parameters exist on related endpoints:
 - `/api-contacts/:id/deals` → `created_since`
 - `/api-contacts/:id/activities` → `created_since`
 
+On `/api-contacts`, results are ordered by `updated_at`, so the newest changes come first. On `/api-deals`, results are ordered by `created_at` even when you filter with `updated_since`, so read every page.
+
 ### Handle 5xx and 429 with exponential backoff
 
 A reasonable schedule: 1s, 2s, 4s, 8s, 16s, then log and give up. Always honor `Retry-After` first when present.
@@ -70,4 +77,12 @@ List endpoints accept `limit` and `offset`. Defaults and caps vary by endpoint:
 | `GET /api-contacts/:id/activities` | 50 | 200 |
 | `POST /api-contacts-search` | 10 | 50 |
 
-To page through everything, increment `offset` by `limit` until the result array is empty.
+Three endpoints do not page:
+
+- `GET /api-contacts/:id/activities` has `limit` but no `offset`. It returns the newest activities. To read further back, use `GET /api-activities?contact_id=…`.
+- `GET /api-contacts/:id/deals` returns the contact's deals in one response. To page, use `GET /api-deals?contact_id=…`.
+- `POST /api-contacts-search` returns up to `limit` matches and has no `offset`. Narrow the search if you hit the cap.
+
+To page through everything, increment `offset` by `limit` until the result array is empty. Do not stop at the first page that is shorter than `limit` on the activity endpoints: they leave out [private mailbox email](/contacts/activities#what-is-left-out) after the page is cut, so a short page can be followed by more.
+
+Responses have no total count. `GET /api-contacts` returns a `meta` object with the page's `limit`, `offset` and `count`; `count` is the number of rows in that page, not a total.

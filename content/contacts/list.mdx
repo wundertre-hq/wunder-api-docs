@@ -1,6 +1,6 @@
 export const meta = {
   title: "List contacts",
-  description: "Retrieve a paginated list of contacts in your organization, optionally filtered by update time or event type.",
+  description: "Retrieve a paginated list of contacts in your organization, filtered by status, tags, search text, update time, or event type.",
 };
 
 <MethodBadge method="GET" path="/api-contacts" />
@@ -10,15 +10,25 @@ export const meta = {
 
 Returns contacts in the caller's organization. Designed to support both general listing and Zapier‑style polling triggers.
 
+The list matches the Contacts page in the app: contacts in the trash are left out, and so are cold prospects that have not yet become CRM contacts (see `include_prospects`).
+
 ## Query parameters
 
 <ParamTable rows={[
+  { name: "status", type: "string", description: "Exact match on the contact's status. One of: new, candidate, contacted, qualified, unqualified, customer, vendor, lost." },
+  { name: "tag", type: "string", description: "Only contacts that carry this tag. Repeat the parameter to require several tags (?tag=vip&tag=lead returns contacts that have both)." },
+  { name: "search", type: "string", description: "Free text matched against name, email, phone, and company. Several words narrow the result: every word must match." },
   { name: "updated_since", type: "string (ISO 8601)", description: "Return only contacts updated at or after this timestamp." },
-  { name: "event", type: "string", description: "Optional. Filter by event type for Zapier polling. Accepted values: created, updated, tag_added, enriched. When combined with updated_since, returns only contacts matching that specific change type. When set to created, results are sorted by created_at and combined with updated_since as a created_at filter. When set to enriched, results are filtered to contacts with a non‑null enriched_at and sorted by enriched_at." },
+  { name: "event", type: "string", description: "Optional, for polling triggers. Accepted values: created, updated, tag_added, enriched. created also applies updated_since to created_at. enriched returns only contacts that have been enriched, and also applies updated_since to enriched_at. updated and tag_added add no filter of their own: they return every contact updated since updated_since. Use the contact.tag_added webhook when you need tag changes only." },
+  { name: "include_prospects", type: "boolean", description: "Send true to include cold prospects (lifecycle = prospect). Default false." },
   { name: "limit", type: "integer", description: "Max contacts to return. Default 100, max 200." },
   { name: "offset", type: "integer", description: "Pagination offset. Default 0." },
-  { name: "order", type: "string", description: "Optional. Sort direction. Accepted values: asc, desc. Defaults to desc (newest first, as expected by Zapier polling triggers)." },
+  { name: "order", type: "string", description: "Sort direction on updated_at. Accepted values: asc, desc. Defaults to desc (most recently updated first, as Zapier polling triggers expect)." },
 ]} title="Query" />
+
+Results are ordered by `updated_at`.
+
+A parameter with a bad value (an unknown `status`, `event` or `order`, a non‑integer `limit` or `offset`, or an `updated_since` that is not a timestamp) returns `400 invalid_request` with a message naming the parameter. A parameter the endpoint does not know is ignored, and its name is echoed in `meta.ignored_params` so a typo is easy to spot.
 
 ## Example request
 
@@ -26,6 +36,14 @@ Returns contacts in the caller's organization. Designed to support both general 
 curl -X GET \
   'https://api.wundertreos.com/functions/v1/api-contacts?limit=50&updated_since=2026-01-01T00:00:00Z' \
   -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+Customers tagged `vip`:
+
+```bash
+curl -X GET \
+  'https://api.wundertreos.com/functions/v1/api-contacts?status=customer&tag=vip' \
+  -H 'X-API-Key: YOUR_API_KEY'
 ```
 
 ```js
@@ -48,8 +66,10 @@ const { data, meta } = await res.json();
       "last_name": "Doe",
       "email": "jane@example.com",
       "phone": "+15551234567",
+      "phone_extension": null,
+      "phone_to_check": null,
       "company": "Acme Inc",
-      "company_id": null,
+      "company_id": "b7c1d2e3-1111-2222-3333-444455556666",
       "job_title": "Head of Growth",
       "industry": "SaaS",
       "address_line1": "100 Market St",
@@ -59,21 +79,21 @@ const { data, meta } = await res.json();
       "zip": "94105",
       "country": "US",
       "tags": ["lead", "vip"],
-      "status": "active",
-      "stage": "customer",
+      "status": "customer",
+      "lifecycle": "crm",
       "source": "api",
       "score": 72,
       "notes": null,
       "linkedin_url": "https://linkedin.com/in/janedoe",
       "enriched_at": "2026-05-17T11:02:08Z",
-      "enrichment_status": "complete",
+      "enrichment_status": "done",
       "email_subscribed": true,
       "created_at": "2026-04-12T09:31:22Z",
       "updated_at": "2026-05-17T11:02:08Z",
       "created_by": "u1b1f3a0-4d2e-4f9a-9b1c-2d4e5f6a7b8c"
     }
   ],
-  "meta": { "limit": 50, "offset": 0, "count": 1 }
+  "meta": { "limit": 50, "offset": 0, "count": 1, "ignored_params": [] }
 }
 ```
 
@@ -82,9 +102,11 @@ const { data, meta } = await res.json();
   { name: "data[].id", type: "uuid", description: "Unique contact ID." },
   { name: "data[].org_id", type: "uuid", description: "Organization the contact belongs to." },
   { name: "data[].first_name", type: "string", description: "Given name." },
-  { name: "data[].last_name", type: "string", description: "Family name." },
+  { name: "data[].last_name", type: "string", description: "Family name. Empty string when not set." },
   { name: "data[].email", type: "string", nullable: true, description: "Primary email address." },
-  { name: "data[].phone", type: "string", nullable: true, description: "Phone number." },
+  { name: "data[].phone", type: "string", nullable: true, description: "Phone number with its country code (for example +15551234567)." },
+  { name: "data[].phone_extension", type: "string", nullable: true, description: "Extension, when the number was saved with one. Read only." },
+  { name: "data[].phone_to_check", type: "string", nullable: true, description: "The text that was sent as phone when it could not be read as a phone number. phone is null in that case. Read only." },
   { name: "data[].company", type: "string", nullable: true, description: "Free‑text company name." },
   { name: "data[].company_id", type: "uuid", nullable: true, description: "Linked company record, if any." },
   { name: "data[].job_title", type: "string", nullable: true, description: "Job title." },
@@ -96,14 +118,14 @@ const { data, meta } = await res.json();
   { name: "data[].zip", type: "string", nullable: true },
   { name: "data[].country", type: "string", nullable: true },
   { name: "data[].tags", type: "string[]", description: "Tags applied to the contact." },
-  { name: "data[].status", type: "string", description: "Lifecycle status (e.g. active, unsubscribed)." },
-  { name: "data[].stage", type: "string", nullable: true, description: "Pipeline stage label." },
+  { name: "data[].status", type: "string", description: "Where the contact stands: new, candidate, contacted, qualified, unqualified, customer, vendor, or lost. See the note on Create contact about contacts created without a status." },
+  { name: "data[].lifecycle", type: "string", description: "crm for a regular contact, prospect for a cold prospect that has not become one yet." },
   { name: "data[].source", type: "string", description: "How the contact was created (e.g. api, import, form)." },
-  { name: "data[].score", type: "integer", nullable: true, description: "Lead score." },
+  { name: "data[].score", type: "integer", description: "Lead score. 0 until one is set." },
   { name: "data[].notes", type: "string", nullable: true, description: "Free‑form notes." },
   { name: "data[].linkedin_url", type: "string", nullable: true },
   { name: "data[].enriched_at", type: "string (ISO 8601)", nullable: true, description: "When enrichment last ran." },
-  { name: "data[].enrichment_status", type: "string", nullable: true },
+  { name: "data[].enrichment_status", type: "string", nullable: true, description: "pending, enriching, done or failed." },
   { name: "data[].email_subscribed", type: "boolean" },
   { name: "data[].created_at", type: "string (ISO 8601)" },
   { name: "data[].updated_at", type: "string (ISO 8601)" },
@@ -111,4 +133,14 @@ const { data, meta } = await res.json();
   { name: "meta.limit", type: "integer" },
   { name: "meta.offset", type: "integer" },
   { name: "meta.count", type: "integer", description: "Number of items returned in the current page. Note: count reflects the number of records in this page, not the total across all pages. Use offset to paginate through results." },
+  { name: "meta.ignored_params", type: "string[]", description: "Query parameters that were sent but are not supported by this endpoint. Empty when every parameter was understood." },
 ]} />
+
+The list does not include custom field values. Read them per contact with [Get contact](/contacts/get) or [Search contacts](/contacts/search).
+
+## Errors
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `invalid_request` | A query parameter has a value the endpoint does not accept. |
+| 500 | `server_error` | The list could not be read. |

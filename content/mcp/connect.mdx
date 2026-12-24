@@ -3,7 +3,9 @@ export const meta = {
   description: "Step-by-step setup for claude.ai, Claude Code, ChatGPT, and API-key MCP clients.",
 };
 
-Any MCP-capable host can connect to WundertreOS. OAuth hosts (claude.ai, ChatGPT) need zero manual configuration — discovery and client registration happen automatically, and you approve the connection on the WundertreOS consent screen. Header-capable clients can skip OAuth entirely with an API key.
+Any MCP-capable host can connect to WundertreOS. OAuth hosts (claude.ai, ChatGPT) need zero manual configuration: discovery and client registration happen automatically, and you approve the connection on the WundertreOS consent screen. Header-capable clients can skip OAuth entirely with an API key.
+
+Every URL on this page also comes in a per-area form that offers a shorter tool list, for example `https://os.wundertre.com/mcp/crm`. See [One area at a time](/mcp/overview#one-area-at-a-time).
 
 ## claude.ai / Claude Desktop
 
@@ -17,17 +19,19 @@ https://os.wundertre.com/mcp
 3. Claude discovers the OAuth server, registers itself, and opens the WundertreOS consent screen.
 4. Sign in, **pick the organization** the agent should work in, review the requested scopes, and approve.
 
-That's it — Claude can now list and call WundertreOS tools, asking you for confirmation before running action tools.
+That's it. Claude can now list and call WundertreOS tools, asking you for confirmation before running action tools.
+
+The connection acts as you: it is offered the tools for the parts of WundertreOS you can use yourself.
 
 ## Claude Code
 
-With OAuth (recommended — same consent flow as above):
+With OAuth (recommended; same consent flow as above):
 
 ```bash
 claude mcp add --transport http wundertre https://os.wundertre.com/mcp
 ```
 
-Or with an API key from **Settings → Integrations & API**, no browser flow needed:
+Or with an API key from **Settings → Integrations & API → API Keys**, no browser flow needed:
 
 ```bash
 claude mcp add --transport http wundertre \
@@ -47,18 +51,20 @@ ChatGPT registers via dynamic client registration and runs the same consent flow
 
 ## Any other MCP client
 
-- **Supports OAuth?** Point it at `https://os.wundertre.com/mcp`. The server advertises RFC 8414 / RFC 9728 metadata at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`, and accepts RFC 7591 dynamic client registration — your client can onboard itself without any pre-shared configuration.
+- **Supports OAuth?** Point it at `https://os.wundertre.com/mcp`. The server advertises RFC 8414 / RFC 9728 metadata at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource`, and accepts RFC 7591 [dynamic client registration](/oauth/register), so your client can onboard itself without any pre-shared configuration. Clients registered this way without a secret must use PKCE (`S256`).
 - **Supports custom headers?** Use `https://api.wundertreos.com/functions/v1/api-mcp` with `X-API-Key` (or `Authorization: Bearer <key>`).
 
 <Callout type="info" title="Registration is not access">
-Dynamic client registration only creates a client record. A registered client can't touch any data until a WundertreOS user signs in and approves it — per organization, per scope — on the consent screen.
+Dynamic client registration only creates a client record. A registered client can't touch any data until a WundertreOS user signs in, picks an organization and approves the list of permissions it asked for on the consent screen.
 </Callout>
 
 ## Verifying the connection
 
-Ask the agent something read-only, e.g. *"List my pipelines and stages"* or *"How many open deals do we have?"*. If the credential is valid you'll get live data; if scopes are missing, the corresponding tools simply won't appear to the agent.
+Ask the agent something read-only, e.g. *"List my pipelines and stages"* or *"How many open deals do we have?"*. If the credential is valid you'll get live data. If a tool you expect is missing, the connection either lacks its scope or belongs to a person who cannot use that part of the app.
+
+Publishing website pages and moderating blog comments are [opt-in](/reference/scopes#opt-in-scopes): an agent can do them only when the API key was created with those boxes ticked, or the OAuth client asked for `web:publish` or `web:comments` by name.
 
 ## Disconnecting
 
-- **OAuth connections:** revoke from **WundertreOS → Settings → Integrations & API → Connected Apps** (revokes all access and refresh tokens for that app), or remove the connector on the host side.
+- **OAuth connections:** revoke from **WundertreOS → Settings → Integrations & API → Authorized apps** (revokes all access and refresh tokens for that app). Removing the connector on the host side stops the host from using it, but revoke it in WundertreOS too so the tokens are ended.
 - **API keys:** revoke the key from **Settings → Integrations & API → API Keys**. Revocation is immediate.

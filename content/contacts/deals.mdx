@@ -20,7 +20,7 @@ export const meta = {
   { name: "created_since", type: "string (ISO 8601)", description: "Return only deals created at or after this timestamp." },
 ]} title="Query" />
 
-Results are sorted by `created_at` descending.
+Results are sorted by `created_at` descending. The endpoint returns the contact's deals in one response: it takes no `limit` or `offset`. For a contact with a very large number of deals, use [List deals](/deals/list) with `contact_id`, which pages.
 
 ## Example request
 
@@ -43,7 +43,8 @@ curl -X GET \
       "value": 12000,
       "stage_id": "s1a2b3c4-…",
       "pipeline_id": "p1a2b3c4-…",
-      "status": "open",
+      "won_at": null,
+      "lost_at": null,
       "created_at": "2026-05-01T10:00:00Z",
       "updated_at": "2026-05-17T12:00:00Z"
     }
@@ -51,4 +52,6 @@ curl -X GET \
 }
 ```
 
-For the full deal schema (including `currency`, `expected_close_date`, `assigned_to`, `won_at`, `lost_at`, etc.) see [List deals](/deals/list).
+Each deal here is a short form: the eleven fields above. For the full deal (including `service_type`, `currency`, `expected_close_date`, `assigned_to`, `notes`, and `lost_reason`) call [List deals](/deals/list) with `contact_id`, or [Get deal](/deals/get).
+
+A contact ID that does not exist in your organization returns `200` with an empty `data` array, not `404`.

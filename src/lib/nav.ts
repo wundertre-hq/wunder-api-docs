@@ -21,6 +21,8 @@ export const nav: NavSection[] = [
       { title: "Contact deals", slug: "contacts/deals" },
       { title: "Contact activities", slug: "contacts/activities" },
       { title: "Search contacts", slug: "contacts/search" },
+      { title: "Add tags", slug: "contacts/tags" },
+      { title: "List custom fields", slug: "contacts/custom-fields" },
     ],
   },
   {
@@ -57,6 +59,7 @@ export const nav: NavSection[] = [
       { title: "Token", slug: "oauth/token" },
       { title: "Revoke", slug: "oauth/revoke" },
       { title: "Identity", slug: "oauth/me" },
+      { title: "Register a client", slug: "oauth/register" },
     ],
   },
   {

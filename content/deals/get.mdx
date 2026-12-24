@@ -36,6 +36,7 @@ curl -X GET \
     "pipeline_id": "p1a2b3c4-1111-2222-3333-444455556666",
     "stage_id": "s1a2b3c4-1111-2222-3333-444455556666",
     "title": "Acme — Annual plan",
+    "service_type": "Quarterly pest control",
     "value": 12000,
     "currency": "USD",
     "expected_close_date": "2026-06-30",
@@ -59,6 +60,7 @@ curl -X GET \
   { name: "data.pipeline_id", type: "uuid", description: "Pipeline this deal lives in." },
   { name: "data.stage_id", type: "uuid", description: "Current stage within the pipeline. Resolve names and won/lost flags via List pipelines." },
   { name: "data.title", type: "string" },
+  { name: "data.service_type", type: "string", nullable: true, description: "The service the deal is for, as typed by a person or filled in by a connected field service system. Up to 200 characters." },
   { name: "data.value", type: "number", description: "Monetary value of the deal. 0 when unset." },
   { name: "data.currency", type: "string", description: "ISO 4217 code (e.g. USD)." },
   { name: "data.expected_close_date", type: "string (ISO 8601 date)", nullable: true },
@@ -81,4 +83,5 @@ Check whether <code>stage_id</code> points at a stage with <code>is_won: true</c
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | The credential lacks the `crm:read` scope. |
-| 404 | `not_found` | No deal with that ID in the caller's organization. |
+| 404 | `not_found` | No deal with that ID in the caller's organization, or the ID is not a UUID. |
+| 405 | `method_not_allowed` | `DELETE` and other methods. Deals cannot be deleted through the API. |

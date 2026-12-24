@@ -3,19 +3,19 @@ export const meta = {
   description: "The permission families that gate the REST API and MCP tools.",
 };
 
-Scopes follow a **family model**: `<family>:read` or `<family>:write`, where **write implies read** within the same family. Request the **minimum** scopes your integration needs — during the OAuth flow (space-separated `scope` parameter on [`/oauth-authorize`](/oauth/authorize)) or when creating an API key in the dashboard.
+Scopes follow a **family model**: `<family>:read` or `<family>:write`, where **write implies read** within the same family. In an OAuth flow, request the **minimum** scopes your integration needs with the space-separated `scope` parameter on [`/oauth-authorize`](/oauth/authorize). [API keys](/authentication#2-api-keys) are different: every key carries all the families below, read and write, and there is no per-key scope picker.
 
 ## Scope families
 
 <SchemaTable title="Families (each has :read and :write)" rows={[
-  { name: "crm", type: "family", description: "Contacts, companies, deals, pipelines, tasks, bookings, documents, products, calls. Gates the REST contacts/deals/activities endpoints and the CRM MCP tools." },
+  { name: "crm", type: "family", description: "Contacts, companies, deals, pipelines, tasks, bookings, products, calls. Gates the REST contacts, deals, pipelines and activities endpoints and the CRM MCP tools." },
   { name: "prospecting", type: "family", description: "Prospect lists and lead analysis." },
   { name: "social", type: "family", description: "Social accounts, posts, scheduling, inbox, comments." },
   { name: "ads", type: "family", description: "Ad campaigns, performance, Local Services leads." },
-  { name: "marketing", type: "family", description: "Email/SMS campaigns, funnels, marketing plans, SEO & competitive research." },
-  { name: "content", type: "family", description: "AI copy, image, and media generation." },
+  { name: "marketing", type: "family", description: "Email/SMS campaigns, funnels, SEO & competitive research." },
+  { name: "content", type: "family", description: "Copy and image generation, saved designs and videos, and the Media Library (uploads, imports, folders)." },
   { name: "web", type: "family", description: "Websites, landing pages, forms, chatbots, quotes." },
-  { name: "support", type: "family", description: "Tickets, CSAT, memberships, referrals, knowledge base." },
+  { name: "support", type: "family", description: "Tickets, memberships, referrals, knowledge base." },
   { name: "insights", type: "family", description: "Reports, web analytics, attribution, audit log." },
   { name: "workflows", type: "family", description: "Automation workflows and enrollments." },
   { name: "knowledge", type: "family", description: "Business profile, personas, competitors, goals." },
@@ -24,16 +24,31 @@ Scopes follow a **family model**: `<family>:read` or `<family>:write`, where **w
 
 Today the REST API surfaces the `crm` and `webhooks` families; the other families gate [MCP tools](/mcp/overview). As REST endpoints expand into those domains they will use the same scope strings.
 
+## Opt-in scopes
+
+Two scopes sit outside the read/write pattern. Nothing implies them, not even `web:write`, and they are never part of a default. A credential has one only when it was asked for by name:
+
+<SchemaTable title="Opt-in scopes" rows={[
+  { name: "web:publish", type: "scope", description: "Publish or unpublish a website page or the whole site. Without it, an agent with web:write can prepare changes but a person has to publish them." },
+  { name: "web:comments", type: "scope", description: "Read and moderate the comments visitors leave on blog posts." },
+]} />
+
+- **API key:** tick the matching box when you create the key.
+- **OAuth:** list the scope in the `scope` parameter on `/oauth-authorize`. Leaving `scope` out never grants it.
+
+Both gate MCP tools only. No REST endpoint uses them.
+
 ## What each REST endpoint requires
 
 <SchemaTable title="REST scope requirements" rows={[
-  { name: "crm:read", type: "scope", description: "GET /api-deals, GET /api-deals/:id, GET /api-pipelines, GET /api-pipelines/:id/stages, GET /api-activities, POST /api-contacts-search. GET /api-contacts and its sub-resources (/:id, /:id/deals, /:id/activities) only require a valid credential — no explicit scope check." },
+  { name: "crm:read", type: "scope", description: "GET /api-deals, GET /api-deals/:id, GET /api-pipelines, GET /api-pipelines/:id/stages, GET /api-activities, GET /api-contacts/custom-fields, POST /api-contacts-search. Request it for the contact read endpoints too: GET /api-contacts, GET /api-contacts/:id, GET /api-contacts/:id/deals and GET /api-contacts/:id/activities." },
   { name: "crm:write", type: "scope", description: "POST /api-contacts, PATCH /api-contacts/:id, DELETE /api-contacts/:id, POST /api-contacts/:id/tags, POST /api-deals, PATCH /api-deals/:id. Implies crm:read." },
-  { name: "webhooks:read", type: "scope", description: "GET /api-webhook-subscriptions and GET /api-webhook-subscriptions/:id." },
+  { name: "webhooks:read", type: "scope", description: "GET /api-webhook-subscriptions and GET /api-webhook-subscriptions/:id. Every request to /api-webhook-subscriptions checks it first." },
+  { name: "(none)", type: "scope", description: "GET /oauth-me works with any valid credential." },
   { name: "webhooks:write", type: "scope", description: "POST /api-webhook-subscriptions and DELETE /api-webhook-subscriptions/:id. Implies webhooks:read." },
 ]} />
 
-On the MCP server, every tool is mapped to one family scope: `tools/list` shows only tools your credential satisfies, and the scope is re-checked on every `tools/call`.
+On the MCP server, every tool is mapped to one scope: `tools/list` shows only tools your credential satisfies, and the scope is re-checked on every `tools/call`.
 
 ## Legacy scopes
 
@@ -58,7 +73,7 @@ A Zapier-style integration that lists contacts, creates contacts, and subscribes
 
 ## Scope errors
 
-Calling an endpoint without a satisfying scope returns HTTP `403`:
+Calling an endpoint without a satisfying scope returns HTTP `403`. The wording of `message` differs slightly between endpoints (`Scope 'crm:read' is required.` or `crm:write scope is required.`), so check the status and `error`, not the text:
 
 ```json
 {

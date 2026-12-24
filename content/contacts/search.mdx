@@ -1,6 +1,6 @@
 export const meta = {
   title: "Search contacts",
-  description: "Find contacts by email, phone, name, or tags.",
+  description: "Find contacts by email, phone, name, tags, or a custom field value.",
 };
 
 <MethodBadge method="POST" path="/api-contacts-search" />
@@ -10,20 +10,27 @@ export const meta = {
 }`} />
 
 
-Requires the `contacts:read` scope. Powers the Zapier "Find Contact" action.
+Requires the `crm:read` scope (the legacy `contacts:read` alias also works). Powers the Zapier "Find Contact" action.
 
-At least one of `email`, `phone`, `first_name`, `last_name`, or `tags` must be provided.
+At least one of `email`, `phone`, `first_name`, `last_name`, `tags`, or `custom_field_key` with `custom_field_value` must be provided. When several are sent, a contact must match all of them.
+
+Like [List contacts](/contacts/list), search leaves out contacts in the trash and cold prospects.
 
 ## Request body
 
 <ParamTable rows={[
-  { name: "email", type: "string", description: "Case‑insensitive exact match on email." },
-  { name: "phone", type: "string", description: "Exact match on phone." },
+  { name: "email", type: "string", description: "Case‑insensitive match on the whole email address." },
+  { name: "phone", type: "string", description: "Finds the same number however it is written: (555) 123-4567, 555.123.4567 and +15551234567 all match one another. Input with fewer than 10 digits is matched as exact text." },
   { name: "first_name", type: "string", description: "Case‑insensitive partial match (substring)." },
   { name: "last_name", type: "string", description: "Case‑insensitive partial match (substring)." },
   { name: "tags", type: "string[]", description: "Contact must contain ALL provided tags." },
-  { name: "limit", type: "integer", description: "Default 10, max 50." },
+  { name: "custom_field_key", type: "string", description: "The key of one of your organization's custom fields. Send together with custom_field_value." },
+  { name: "custom_field_value", type: "string", description: "The value to find in that field. Text, email, phone and URL fields match the whole value without regard to case; other types match the value as it is stored, after the same tidying a write gets (\"$1,250\" finds 1250)." },
+  { name: "include_prospects", type: "boolean", description: "Send true to include cold prospects (lifecycle = prospect). Default false." },
+  { name: "limit", type: "integer", description: "Default 10, min 1, max 50." },
 ]} title="Body" />
+
+Results come back in no guaranteed order.
 
 ## Example request
 
@@ -45,6 +52,16 @@ curl -X POST \
   -d '{ "tags": ["vip", "customer"], "limit": 50 }'
 ```
 
+Find a contact by the ID it has in another system, stored in a custom field:
+
+```bash
+curl -X POST \
+  'https://api.wundertreos.com/functions/v1/api-contacts-search' \
+  -H 'X-API-Key: YOUR_API_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{ "custom_field_key": "account_number", "custom_field_value": "A-10442" }'
+```
+
 ## Response
 
 ```json
@@ -55,20 +72,23 @@ curl -X POST \
       "first_name": "Jane",
       "last_name": "Doe",
       "email": "jane@example.com",
+      "phone": "+15551234567",
       "tags": ["lead", "vip"],
-      "status": "active",
+      "status": "customer",
       "created_at": "2026-04-12T09:31:22Z",
-      "updated_at": "2026-05-17T11:02:08Z"
+      "updated_at": "2026-05-17T11:02:08Z",
+      "custom_fields": { "account_number": "A-10442" }
     }
   ]
 }
 ```
 
-Each result has the same shape as [Get contact](/contacts/get) (minus `created_by`).
+Each result has the same shape as [Get contact](/contacts/get), including `custom_fields`, minus `created_by`.
 
 ## Errors
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_request` | No search field provided, or body is not valid JSON. |
-| 403 | `forbidden` | Credential lacks `contacts:read`. |
+| 400 | `invalid_request` | No search field provided; the body is not valid JSON; `custom_field_key` is not one of your organization's fields, or was sent without `custom_field_value` (or the other way round). |
+| 403 | `forbidden` | Credential lacks `crm:read`. |
+| 500 | `server_error` | The search could not be run. |
