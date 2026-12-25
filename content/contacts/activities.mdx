@@ -69,4 +69,4 @@ Two kinds of timeline entry are held back, the same way for every credential:
 - **Private mailbox email.** Email synced from a team member's connected mailbox is returned only when it belongs to a conversation started in WundertreOS. Other synced mail is that person's own and is not returned. It is removed after `limit` is applied, so a response can hold fewer rows than `limit` while older activities still exist.
 - **AI agent call summaries.** For `voice_agent_call` activities, `description` is `null` unless the person behind the credential has access to AI Agents in the app.
 
-A contact ID that does not exist in your organization returns `200` with an empty `data` array, not `404`.
+A contact ID that does not exist in your organization returns `200` with an empty `data` array, not `404`. An ID that is not a UUID returns `404`.

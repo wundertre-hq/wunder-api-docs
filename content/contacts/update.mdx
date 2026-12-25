@@ -59,7 +59,7 @@ Returns the updated contact (same shape as [List contacts](/contacts/list)). Whe
 
 Updating a contact emits a [`contact.updated`](/webhooks/events) webhook event. A change to the tag list emits `contact.tag_added` as well.
 
-A request that changes only `custom_fields` is the exception: it sends no webhook event and does not move the contact's `updated_at`, so polling with `updated_since` will not return it. When a downstream system needs to hear about the change, include one ordinary field in the same request, for example the contact's current `first_name`.
+A request that changes only `custom_fields` counts as an update too: it moves the contact's `updated_at` and emits `contact.updated`.
 
 Setting `company` on a contact that has no `company_id` links it to the company record with that name, creating the record if there is none. A contact that is already linked keeps its `company_id` when only `company` changes; send both to move it to another company.
 

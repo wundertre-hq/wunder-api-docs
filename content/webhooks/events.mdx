@@ -39,7 +39,7 @@ WundertreOS emits exactly these 12 event types.
 
 <SchemaTable title="Event types" rows={[
   { name: "contact.created", type: "event", description: "A new contact is created: in the app, by import, by a form or through the API." },
-  { name: "contact.updated", type: "event", description: "A contact record is saved with any change. This includes changes WundertreOS makes itself, such as a new lead score, so expect more deliveries than edits a person made. Two things do not fire it: moving a contact to the trash or restoring it, and a change to custom field values alone." },
+  { name: "contact.updated", type: "event", description: "A contact record is saved with any change. This includes changes WundertreOS makes itself, such as a new lead score, so expect more deliveries than edits a person made. Two things do not fire it: moving a contact to the trash or restoring it, and a custom field value edited in the app. A custom field value written with Update contact does fire it." },
   { name: "contact.tag_added", type: "event", description: "The contact's tag list changes. It fires when tags are added and also when tags are removed or replaced, so compare data.contact.tags with what you hold. It does not fire for tags a contact is created with: that is contact.created." },
   { name: "contact.enriched", type: "event", description: "The enrichment service finishes adding data (company, LinkedIn, technographics) to a contact." },
   { name: "contact.note_added", type: "event", description: "A note is added to a contact's timeline. Notes written by people fire it, and so do notes WundertreOS writes itself, such as the note recorded when a contact is assigned to someone." },

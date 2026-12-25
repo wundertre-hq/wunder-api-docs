@@ -40,16 +40,12 @@ Only `first_name` is required. Unspecified fields default to `null`, except `las
   { name: "zip", type: "string" },
   { name: "country", type: "string" },
   { name: "tags", type: "string[] | string", description: "Tags to apply on creation. An array, a single tag, or a comma‑separated string. Trimmed and de‑duplicated without regard to case. Defaults to []." },
-  { name: "status", type: "string", description: "Where the contact stands: new, candidate, contacted, qualified, unqualified, customer, vendor, or lost. Send one of these; see the note below." },
+  { name: "status", type: "string", description: "Where the contact stands: new, candidate, contacted, qualified, unqualified, customer, vendor, or lost. Defaults to new." },
   { name: "source", type: "string", description: "Where the contact came from. Defaults to api." },
   { name: "notes", type: "string", description: "Free‑form notes. Payment card, bank account and Social Security numbers are removed before the note is saved." },
   { name: "linkedin_url", type: "string" },
   { name: "custom_fields", type: "object", description: "Values for your organization's custom fields, keyed by field key. See Custom fields below." },
 ]} title="Body" />
-
-<Callout type="info" title="Always send a status">
-When <code>status</code> is omitted the contact is saved with the status <code>active</code>, which is not one of the values <a href="/contacts/list">List contacts</a> can filter on. Send <code>"status": "new"</code> (or another value from the list) so the contact shows up in status filters.
-</Callout>
 
 ### Phone numbers
 

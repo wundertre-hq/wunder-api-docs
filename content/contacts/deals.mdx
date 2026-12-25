@@ -54,4 +54,4 @@ curl -X GET \
 
 Each deal here is a short form: the eleven fields above. For the full deal (including `service_type`, `currency`, `expected_close_date`, `assigned_to`, `notes`, and `lost_reason`) call [List deals](/deals/list) with `contact_id`, or [Get deal](/deals/get).
 
-A contact ID that does not exist in your organization returns `200` with an empty `data` array, not `404`.
+A contact ID that does not exist in your organization returns `200` with an empty `data` array, not `404`. An ID that is not a UUID returns `404`.
